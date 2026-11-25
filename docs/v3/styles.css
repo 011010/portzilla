@@ -97,24 +97,7 @@ body > *:not(.stars) {
   z-index: 1;
 }
 
-/* strips ------------------------------------------------------------------ */
-.topstrip {
-  display: flex;
-  justify-content: space-between;
-  gap: 1rem;
-  padding: 0.42rem max(1.5rem, calc((100vw - var(--page)) / 2));
-  border-bottom: 1px solid var(--line);
-  background: rgba(5, 8, 16, 0.9);
-  font-family: var(--mono);
-  font-size: 0.6rem;
-  letter-spacing: 0.2em;
-  color: rgba(223, 232, 245, 0.5);
-}
-
-.sector {
-  color: var(--teal);
-}
-
+/* header ------------------------------------------------------------------ */
 .dot {
   display: inline-block;
   width: 6px;
@@ -200,9 +183,6 @@ body > *:not(.stars) {
     display: none;
   }
 
-  .topstrip span:first-child {
-    display: none;
-  }
 }
 
 /* type -------------------------------------------------------------------- */
@@ -297,6 +277,7 @@ h2 {
 
 .cmd code {
   padding: 0.8rem 1rem;
+  font-size: 0.95rem;
   white-space: nowrap;
   overflow-x: auto;
 }
@@ -591,10 +572,9 @@ h2 {
   border-bottom: 1px solid var(--line);
 }
 
-.bay-card svg {
-  width: 26px;
-  height: 26px;
-  fill: currentColor;
+.bay-card .dino {
+  width: 34px;
+  height: 34px;
   flex: none;
 }
 
@@ -665,7 +645,7 @@ h2 {
 .bay-card .cmd-line {
   margin: auto 0 0;
   font-family: var(--mono);
-  font-size: 0.66rem;
+  font-size: 0.82rem;
   color: var(--text);
   border-left: 2px solid currentColor;
   padding-left: 0.55rem;
@@ -773,7 +753,8 @@ h2 {
 .method code {
   background: rgba(8, 14, 27, 0.9);
   border: 1px solid var(--line);
-  padding: 0.5rem 0.65rem;
+  padding: 0.55rem 0.7rem;
+  font-size: 0.95rem;
   white-space: pre-wrap;
   word-break: break-all;
 }
