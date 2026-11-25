@@ -1,0 +1,231 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>portzilla — dock, don't kill</title>
+  <meta name="description" content="Three bays, one manifest. Ports, files and worktree environments claim an owner before work begins, so no agent has to kill another's process to get a slot." />
+  <link rel="icon" href="../assets/logo-mark.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="stars" aria-hidden="true"></div>
+
+  <div class="topstrip">
+    <span>PORTZILLA CARGO CONTROL</span>
+    <span class="sector">SECTOR 127.0.0.1 <span class="dot" aria-hidden="true"></span> LOCKED</span>
+  </div>
+
+  <header class="top">
+    <a class="brand" href="#top">
+      <img src="../assets/logo-mark.png" alt="" width="40" height="40" />
+      <span>portzilla</span>
+      <em>v0.6.0</em>
+    </a>
+    <nav aria-label="Sections">
+      <a href="#bays">Bays</a>
+      <a href="#interlock">Interlock</a>
+      <a href="#load">Load</a>
+      <a href="https://github.com/011010/portzilla">Source</a>
+    </nav>
+  </header>
+
+  <main id="top">
+    <section class="hero">
+      <div class="hero-copy">
+        <p class="label">FOR PARALLEL CODING AGENTS</p>
+        <h1>Dock,<br />don't <span class="kill">kill</span>.</h1>
+        <p class="lede">
+          Three bays, one manifest. Every port, file and worktree environment
+          claims an owner before work begins, so no agent has to kill another
+          agent's process to get a slot.
+        </p>
+
+        <div class="cmd">
+          <span class="prompt">&gt;</span>
+          <code id="install-cmd">cargo install portzilla</code>
+          <button type="button" data-copy="#install-cmd">copy</button>
+        </div>
+
+        <div class="actions">
+          <a class="solid" href="https://crates.io/crates/portzilla">Board the ship</a>
+          <a class="ghost" href="https://github.com/011010/portzilla">Read the source</a>
+        </div>
+      </div>
+
+      <div class="manifest" role="img" aria-label="A bay manifest: three owned resources, one denied kill and one granted dock">
+        <div class="manifest-head">
+          <span>BAY MANIFEST</span>
+          <span class="live"><span class="dot" aria-hidden="true"></span>LIVE</span>
+        </div>
+
+        <div class="m-row ports">
+          <span class="bay">BAY 3000</span>
+          <span class="cargo">localhost</span>
+          <span class="owner">4f2a</span>
+          <span class="state">DOCKED</span>
+        </div>
+        <div class="m-row files">
+          <span class="bay">BAY FILE</span>
+          <span class="cargo">src/auth.ts</span>
+          <span class="owner">9c11</span>
+          <span class="state">DOCKED</span>
+        </div>
+        <div class="m-row env">
+          <span class="bay">BAY ENV</span>
+          <span class="cargo">worktree/auth</span>
+          <span class="owner">auth</span>
+          <span class="state">DOCKED</span>
+        </div>
+
+        <div class="m-divider"><span>INTERLOCK</span></div>
+
+        <div class="m-row denied">
+          <span class="bay">KILL</span>
+          <span class="cargo">pid 57107</span>
+          <span class="owner">foreign bay</span>
+          <span class="state">DENIED</span>
+        </div>
+        <div class="m-row granted">
+          <span class="bay">DOCK</span>
+          <span class="cargo">port 3001</span>
+          <span class="owner">free slot</span>
+          <span class="state">GRANTED</span>
+        </div>
+
+        <div class="manifest-foot">
+          <span>journal · 128 events</span>
+          <span>no daemon</span>
+        </div>
+      </div>
+    </section>
+
+    <section class="bays" id="bays">
+      <div class="section-head">
+        <p class="label">THREE BAYS</p>
+        <h2>Same question,<br />three resources.</h2>
+        <p class="note">Each bay answers <strong>who owns this right now?</strong> The interlock is what makes the answer binding.</p>
+      </div>
+
+      <div class="bay-grid">
+        <article class="bay-card ports">
+          <header>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 21c-1.4 0-2.4-1.3-2-2.7l1.6-6.1c.4-1.6 2.6-1.8 3.3-.3l1 2.1h3.2l1-2.1c.7-1.5 2.9-1.3 3.3.3l1.6 6.1c.4 1.4-.6 2.7-2 2.7H6.5z"/><circle cx="6.2" cy="8.4" r="1.9"/><circle cx="12" cy="6.6" r="2.1"/><circle cx="17.8" cy="8.4" r="1.9"/></svg>
+            <span class="num">01</span>
+            <h3>Ports</h3>
+            <em>lease</em>
+          </header>
+          <p>A claim records the owning process and its purpose. A conflict reassigns forward instead of stealing. The interlock blocks <code>kill</code>, <code>pkill</code>, <code>lsof | xargs kill</code>, <code>fuser -k</code> and <code>kill-port</code> against a live foreign lease.</p>
+          <p class="cmd-line">portzilla claim 3000 --tag next-dev</p>
+        </article>
+
+        <article class="bay-card files">
+          <header>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 21c-1.4 0-2.4-1.3-2-2.7l1.6-6.1c.4-1.6 2.6-1.8 3.3-.3l1 2.1h3.2l1-2.1c.7-1.5 2.9-1.3 3.3.3l1.6 6.1c.4 1.4-.6 2.7-2 2.7H6.5z"/><circle cx="6.2" cy="8.4" r="1.9"/><circle cx="12" cy="6.6" r="2.1"/><circle cx="17.8" cy="8.4" r="1.9"/></svg>
+            <span class="num">02</span>
+            <h3>Files</h3>
+            <em>intent</em>
+          </header>
+          <p>The first session to edit a file claims it. A peer's edit is proven against the holder's copy with a real three-way merge: clean is allowed with a warning the model reads; a conflict is denied before the write. Hooks on OpenCode and Claude Code; the same verdicts over MCP elsewhere.</p>
+          <p class="cmd-line">portzilla intent who src/auth.ts</p>
+        </article>
+
+        <article class="bay-card env">
+          <header>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 21c-1.4 0-2.4-1.3-2-2.7l1.6-6.1c.4-1.6 2.6-1.8 3.3-.3l1 2.1h3.2l1-2.1c.7-1.5 2.9-1.3 3.3.3l1.6 6.1c.4 1.4-.6 2.7-2 2.7H6.5z"/><circle cx="6.2" cy="8.4" r="1.9"/><circle cx="12" cy="6.6" r="2.1"/><circle cx="17.8" cy="8.4" r="1.9"/></svg>
+            <span class="num">03</span>
+            <h3>Environments</h3>
+            <em>slot</em>
+          </header>
+          <p>A slot gives one worktree its own named ports, cache directories, <code>.env.portzilla</code>, and a database provisioned by your own commands. Creation is transactional; teardown refuses to destroy a database it could not deprovision.</p>
+          <p class="cmd-line">portzilla slot up auth</p>
+        </article>
+      </div>
+    </section>
+
+    <section class="interlock" id="interlock">
+      <div class="section-head">
+        <p class="label">THE INTERLOCK</p>
+        <h2>Deny only when<br />the merge is real.</h2>
+        <p class="note">An unconditional deny blocks work that had no conflict to begin with. The interlock proves the pending edit against the holder's copy with <code>git merge-file</code>.</p>
+      </div>
+
+      <div class="verdicts">
+        <div class="verdict allow">
+          <span class="cond">MERGES CLEANLY</span>
+          <strong>ALLOW</strong>
+          <p>the holder keeps the claim, and the model reads a warning on the tool result</p>
+        </div>
+        <div class="verdict deny">
+          <span class="cond">REAL CONFLICT</span>
+          <strong>DENY</strong>
+          <p>the reason names the holder and the conflicting version; nothing is written</p>
+        </div>
+        <div class="verdict unknown">
+          <span class="cond">UNPROVABLE</span>
+          <strong>DENY</strong>
+          <p>an old record, a git failure, an incomplete payload — exactly as before</p>
+        </div>
+      </div>
+
+      <p class="fine">The interlock only relaxes when cleanliness is proven, never when it is merely unknown.</p>
+    </section>
+
+    <section class="load" id="load">
+      <div class="section-head">
+        <p class="label">LOAD</p>
+        <h2>One binary.<br />Nothing left running.</h2>
+      </div>
+      <div class="load-grid">
+        <div class="methods">
+          <div class="method"><span>CARGO</span><code>cargo install portzilla</code></div>
+          <div class="method"><span>NPM</span><code>npm install -g portzilla</code></div>
+          <div class="method"><span>CURL</span><code>curl -LsSf https://raw.githubusercontent.com/011010/portzilla/main/scripts/install.sh | sh</code></div>
+        </div>
+        <aside class="platforms">
+          <p class="label">BERTHS</p>
+          <ul>
+            <li>Linux x86_64 / ARM64</li>
+            <li>macOS Intel / Apple Silicon</li>
+            <li>Windows x86_64 / ARM64</li>
+          </ul>
+          <p class="fine">Each archive ships with a SHA-256 checksum; the installers verify it before falling back to Cargo.</p>
+        </aside>
+      </div>
+    </section>
+
+    <section class="weight">
+      <div class="section-head">
+        <p class="label">NO DEAD WEIGHT</p>
+        <h2>What it refuses<br />to carry.</h2>
+      </div>
+      <div class="weight-grid">
+        <div><span aria-hidden="true">✕</span><h3>No daemon</h3><p>Every claim is a file-locked JSON write. Nothing to keep running or restart.</p></div>
+        <div><span aria-hidden="true">✕</span><h3>No containers</h3><p>Slots prepare an environment; they do not own your Compose stack.</p></div>
+        <div><span aria-hidden="true">✕</span><h3>No secrets</h3><p>Provisioning runs your commands with your environment. portzilla passes names and paths.</p></div>
+        <div><span aria-hidden="true">✕</span><h3>No cross-machine magic</h3><p>Claims are local to one data directory, on one machine, by design.</p></div>
+      </div>
+    </section>
+
+    <section class="closing">
+      <p class="label">CLEARANCE</p>
+      <h2>All bays granted.</h2>
+      <div class="actions">
+        <a class="solid" href="https://crates.io/crates/portzilla">crates.io</a>
+        <a class="ghost" href="https://github.com/011010/portzilla">GitHub</a>
+        <a class="ghost" href="https://github.com/011010/portzilla/blob/main/docs/CLI.md">Docs</a>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <span>PORTZILLA · SECTOR 127.0.0.1 · MIT · V0.6.0</span>
+    <span><a href="https://github.com/011010/portzilla">GITHUB</a> / <a href="https://github.com/011010/portzilla/releases">RELEASES</a> / <a href="https://011010.github.io/portzilla/">SITE</a></span>
+  </footer>
+
+  <script src="main.js"></script>
+</body>
+</html>
