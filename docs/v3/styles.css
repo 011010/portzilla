@@ -572,10 +572,11 @@ h2 {
   border-bottom: 1px solid var(--line);
 }
 
-.bay-card .dino {
+.bay-card .footprint {
   width: 34px;
   height: 34px;
   flex: none;
+  color: inherit;
 }
 
 .bay-card .num {
