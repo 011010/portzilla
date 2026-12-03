@@ -27,6 +27,8 @@
 
 Every layer speaks JSON and is exposed over MCP, so an agent calls it as a tool instead of parsing text. Everything is a single daemon-less binary.
 
+**Site:** [011010.github.io/portzilla](https://011010.github.io/portzilla/)
+
 Port allocators and proxies such as [Portless](https://portless.sh) solve addressability and automatic port selection. `portzilla` focuses on a different boundary: declaring which agent session owns a process and preventing another agent from killing it. It stays daemon-less by default, requires no local proxy or CA, and works with any server command that consumes the assigned port.
 
 ![Portzilla preventing a port conflict](docs/assets/portzilla-demo.gif)
