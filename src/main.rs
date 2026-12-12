@@ -2648,8 +2648,14 @@ mod actor_tests {
 
     #[test]
     fn process_exit_outcome_classifies_exit_code() {
+        #[cfg(unix)]
         let status = std::process::Command::new("sh")
             .args(["-c", "exit 7"])
+            .status()
+            .unwrap();
+        #[cfg(windows)]
+        let status = std::process::Command::new("cmd")
+            .args(["/C", "exit 7"])
             .status()
             .unwrap();
         assert_eq!(
