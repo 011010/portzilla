@@ -36,7 +36,6 @@ The original foundation: a daemon-less CLI that tracks port ownership in a locke
 | `claim`'s `pid` defaults to the server's own PID when omitted, with a `note` field flagging it | Implemented |
 | Missing-lease results as tool-level errors (`isError: true`), not JSON-RPC protocol errors | Implemented |
 | Reads/writes the same locked `leases.json` as the CLI (`PORTZILLA_DATA_DIR` respected) | Implemented |
-| Read-only `history` tool with filters and pagination | Implemented |
 
 **Rationale**: the CLI's biggest adoption risk is that agents default to shelling out to `lsof`/`kill` because that's what's in their training and prompts, not because `portzilla` is hard to use. An MCP server removes the "shell out to a subprocess and parse text" friction entirely — an agent with MCP tool access calls `who` the same way it calls any other structured tool, with typed JSON in and out. This is the first and lowest-effort step toward the core goal: making agents actually query ownership before acting, not just making the capability available to them.
 
@@ -156,11 +155,25 @@ An OpenCode adapter over the same unchanged `src/guard.rs` core, built on a wire
 | Identity-checked lease transfer from wrapper PID to child PID | Implemented |
 | Child stdout preservation and exit-status propagation | Implemented |
 | Checked-in `skills/portzilla/SKILL.md` emitted by `portzilla init skill` | Implemented |
-| Bounded v3 audit journal for lease/process lifecycle and guard deny/warn events | Implemented |
+| Bounded audit history for lease/process lifecycle and guard deny/warn events (`portzilla history`) | Implemented |
 
 **Rationale**: a pre-claim from an agent's ephemeral shell can become dead while the server keeps running, and claiming after the server binds causes valid OS-occupancy reassignment. `run` owns the claim, spawn, and verified transfer as one operation, while the skill teaches agents to make their framework consume the assigned port.
 
-## v0.4 — File-intent CLI and conflict-aware guard — Implemented
+## v0.4 — Session flight recorder, history queries, attribution — Implemented
+
+The audit journal grew from a basic event log into a queryable session flight recorder, and every operation became attributable to an actor and a session.
+
+| Item | Status |
+|------|--------|
+| Structured v3 audit events for lease claims, releases, transfers, pruning, and guard decisions | Implemented |
+| `portzilla history` with `--json`, filters, pagination, and history clearing | Implemented |
+| MCP tools for lease history and structured process/port ownership queries | Implemented |
+| Actor and session attribution across CLI commands, hooks, the guard wrapper, and MCP operations | Implemented |
+| Community health files, issue forms, and release documentation | Implemented |
+
+**Rationale**: current state answers "who holds this port now"; a journal answers "what happened to my ports during this session" after the fact. Attribution is what makes that answer actionable — without an actor and a session on every event, the journal is a list of anonymous port numbers. The MCP history tools expose the same evidence to agents that cannot shell out.
+
+## v0.5 — File-intent leases, intent CLI, conflict-aware guard, OpenCode V2 shim — Implemented
 
 The first file-intent slice (shipped with the OpenCode V2 shim) only denied every edit of a file another live session held. This slice gives humans manual control over claims and makes the guard deny only when the pending edit would actually conflict.
 
@@ -173,6 +186,10 @@ The first file-intent slice (shipped with the OpenCode V2 shim) only denied ever
 | Conflict proof: `git merge-file` over the holder's version, the merge base, and the caller's post-edit version, returning `Clean` / `Conflict` / `Unprovable` | Implemented |
 | OpenCode shim sends the pending `write` content or `edit` replacement and appends a clean-merge warning to the tool result, so the model sees it; real conflicts are denied with a conflict-specific reason | Implemented |
 | `Unprovable` still denies exactly as before (v1 record, git failure, incomplete payload), so the guard can never become weaker than the deny-only behaviour it replaces | Implemented |
+| File-intent leases in the OpenCode shim: `write`/`edit` on a file another live session holds is denied, keyed by repository plus relative path so two worktrees of one repository collide while unrelated repositories do not | Implemented |
+| OpenCode plugin shim rewritten for the V2 plugin API (OpenCode 2.3.0 rejects the V1 shape); the `shell.env`/`PORTZILLA_SESSION` injection was dropped because V2 has no equivalent | Implemented |
+| `portzilla init <harness>` sends the snippet or file body to stdout and the instructions to stderr, so redirects save a file that actually loads | Implemented |
+| Deterministic test suite: dedicated non-ephemeral test-port ranges, per-test serialization, and a probe that no longer blocks its own loopback check | Implemented |
 
 **Rationale**: a claim with no release path forces every human to wait out the 30-minute TTL, and an unconditional deny blocks edits that had no conflict to begin with. Recording where the holder's copy lives turns "someone holds this file" into "these two edits do or do not collide", which is the question the caller actually needs answered. The fail-safe verdict is deliberate: the guard only relaxes when cleanliness is proven, never when it is merely unknown.
 
@@ -196,11 +213,12 @@ The same release carries three related slices: file intents on Claude Code (`Pre
 
 **Known limits, stated rather than hidden**: one `.env.portzilla` per worktree (a second slot in the same worktree overwrites it, with a warning); slot tags are not worktree-qualified; a `SIGKILL` between side effects and the final write can leave durable leases and directories with no record, recoverable with `portzilla release <port>`.
 
+**v0.6.1** was release preparation and branding only: no feature changes.
+
 ## Later — Planned, not yet scheduled
 
 - **Optional daemon with active lease expiry and stale-lease cleanup.** A background process that watches leased PIDs directly (rather than checking on demand) may attempt prompt lease expiry while it is running. It does not kill orphaned server processes, and it cannot guarantee cleanup if it is stopped or crashes. Kept optional so the core tool remains daemon-less by default — this only activates for users who want stronger supervision.
 - **Advanced supervision remains distinct from `watch`.** The implemented watcher is a foreground polling convenience: it does not provide active PID monitoring, central IPC, or daemon lifecycle management. The future daemon above is a separate supervision mechanism with no cleanup guarantee when it is not running.
 - **TUI dashboard.** A live view of `ls`-equivalent data for interactive human monitoring of a machine with many concurrent sessions, built once there is enough real usage to know what a human actually wants to see at a glance versus what `ls`/`who` already cover.
-- **Session flight-recorder journal.** A log of what each session/agent started and stopped over time (not just current state), to answer "what did agent X do to my ports during this session" retrospectively. Depends on session identifiers (`--session`, already in v0.1, now load-bearing for the kill guard too) being used consistently in practice before the journal format is worth committing to.
 
-These are ordered by dependency and risk, not by priority: the work through v0.2.x is a prerequisite for judging whether the "later" items are worth building at all, since it determines whether `portzilla` reaches enough real agent sessions across enough harnesses to know what's actually needed next.
+These are ordered by dependency and risk, not by priority: the work through v0.6 is a prerequisite for judging whether the "later" items are worth building at all, since it determines whether `portzilla` reaches enough real agent sessions across enough harnesses to know what's actually needed next.

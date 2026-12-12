@@ -2,7 +2,7 @@
 
 ## Status
 
-Version 0.3.0 release preparation. The implemented feature set includes the local lease registry (`claim`, `ls`, `who`, `release`, `prune`, `watch`), `run` with verified child ownership transfer, the installable agent skill, JSON and locked state, the MCP server, the kill guard with Claude Code, Cursor, Gemini CLI, Codex CLI, Kimi CLI, OpenCode, and Windsurf adapters, and the universal `guard` wrapper. This document describes the product as a whole, including work not yet built — see [`ROADMAP.md`](ROADMAP.md) for what is implemented versus planned.
+Version 0.6.1. The implemented feature set includes the local lease registry (`claim`, `ls`, `who`, `release`, `prune`, `watch`), `run` with verified child ownership transfer, the installable agent skill, JSON and locked state, the MCP server (leases, history, file intents), the kill guard with Claude Code, Cursor, Gemini CLI, Codex CLI, Kimi CLI, OpenCode, and Windsurf adapters, the universal `guard` wrapper, file intents with conflict-aware edits and their journal, and environment slots for worktree-scoped ports, caches, env files and databases. This document describes the product as a whole, including work not yet built — see [`ROADMAP.md`](ROADMAP.md) for what is implemented versus planned.
 
 ## Problem statement
 
