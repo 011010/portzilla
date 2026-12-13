@@ -249,6 +249,7 @@ Recognizes `kill <pid>`, `pkill`/`killall`, `lsof -ti:<port> | xargs kill`, `fus
 | **Kiro** | `PreToolUse` on `shell` — `portzilla hook kiro` | Yes (exit 2 stderr) | No |
 | **Kilo Code** | Plugin shim, `tool.execute.before` — `portzilla init kilo` | Yes (throw) | Yes (`sessionID` from the plugin payload) |
 | **Amp** (Sourcegraph) | Plugin shim, `tool.call` — `portzilla init amp` | Yes (`reject-and-continue` message) | No (thread id only in the plugin) |
+| **Cline** | Plugin shim, `beforeTool` — `portzilla init cline` | Yes (`skip` reason) | No (session id only in the plugin) |
 | **Anything else** | `portzilla guard -- <cmd>` | N/A (exit 2) | **Yes** (`--session` / `$PORTZILLA_SESSION`) |
 
 Setup: `portzilla init <harness>` prints the snippet to add — never writes files for you. The snippet goes to stdout and the instructions to stderr, so a redirect such as `portzilla init opencode > .opencode/plugins/portzilla.js` saves exactly the file. Guard fails open by default; `PORTZILLA_FAIL_CLOSED=1` opts into fail-closed.
