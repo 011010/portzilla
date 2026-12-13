@@ -2004,6 +2004,633 @@ fn init_windsurf_prints_the_hooks_json_snippet() {
         .stderr(predicate::str::contains(".windsurf/hooks.json"));
 }
 
+// ---- pi ----
+
+fn pi_input(command: &str, session: &str) -> String {
+    serde_json::json!({ "session_id": session, "command": command }).to_string()
+}
+
+#[test]
+fn hook_pi_denies_kill_of_a_foreign_session_live_lease() {
+    let _ports = lock_test_ports();
+    let dir = tempfile::tempdir().unwrap();
+    let own_pid = std::process::id();
+    let port = claim_live_lease(dir.path(), own_pid, Some("other-session"));
+
+    cmd(dir.path())
+        .args(["hook", "pi"])
+        .write_stdin(pi_input(&format!("kill {own_pid}"), "my-session"))
+        .assert()
+        .success()
+        .stdout(predicate::str::contains(r#""action":"deny""#))
+        .stdout(predicate::str::contains(port.to_string()));
+}
+
+#[test]
+fn hook_pi_allows_kill_of_an_own_session_live_lease() {
+    let dir = tempfile::tempdir().unwrap();
+    let own_pid = std::process::id();
+    cmd(dir.path())
+        .args([
+            "claim",
+            "3000",
+            "--tag",
+            "dev-server",
+            "--pid",
+            &own_pid.to_string(),
+            "--session",
+            "shared-session",
+        ])
+        .assert()
+        .success();
+
+    cmd(dir.path())
+        .args(["hook", "pi"])
+        .write_stdin(pi_input(&format!("kill {own_pid}"), "shared-session"))
+        .assert()
+        .success()
+        .stdout(predicate::str::contains(r#""action":"allow""#));
+}
+
+#[test]
+fn hook_pi_malformed_json_fails_open_with_allow_action() {
+    let dir = tempfile::tempdir().unwrap();
+    cmd(dir.path())
+        .args(["hook", "pi"])
+        .write_stdin("{ not valid json")
+        .assert()
+        .success()
+        .stdout(predicate::str::contains(r#""action":"allow""#))
+        .stderr(predicate::str::contains("failing open"));
+}
+
+#[test]
+fn init_pi_prints_the_extension_snippet() {
+    let dir = tempfile::tempdir().unwrap();
+    cmd(dir.path())
+        .args(["init", "pi"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains(
+            "export default function (pi: ExtensionAPI)",
+        ))
+        .stdout(predicate::str::contains(r#"["hook", "pi"]"#))
+        .stderr(predicate::str::contains(".pi/extensions"));
+}
+
+// ---- deepseek ----
+
+fn deepseek_input(command: &str, session: &str) -> String {
+    serde_json::json!({
+        "session_id": session,
+        "hook_event_name": "PreToolUse",
+        "tool_name": "bash",
+        "tool_input": { "command": command }
+    })
+    .to_string()
+}
+
+#[test]
+fn hook_deepseek_denies_kill_of_a_foreign_session_live_lease() {
+    let _ports = lock_test_ports();
+    let dir = tempfile::tempdir().unwrap();
+    let own_pid = std::process::id();
+    let port = claim_live_lease(dir.path(), own_pid, Some("other-session"));
+
+    cmd(dir.path())
+        .args(["hook", "deepseek"])
+        .write_stdin(deepseek_input(&format!("kill {own_pid}"), "my-session"))
+        .assert()
+        .success()
+        .stdout(predicate::str::contains(r#""permissionDecision":"deny""#))
+        .stdout(predicate::str::contains(port.to_string()));
+}
+
+#[test]
+fn hook_deepseek_allows_kill_of_an_own_session_live_lease() {
+    let dir = tempfile::tempdir().unwrap();
+    let own_pid = std::process::id();
+    cmd(dir.path())
+        .args([
+            "claim",
+            "3000",
+            "--tag",
+            "dev-server",
+            "--pid",
+            &own_pid.to_string(),
+            "--session",
+            "shared-session",
+        ])
+        .assert()
+        .success();
+
+    cmd(dir.path())
+        .args(["hook", "deepseek"])
+        .write_stdin(deepseek_input(&format!("kill {own_pid}"), "shared-session"))
+        .assert()
+        .success()
+        .stdout(predicate::str::is_empty());
+}
+
+#[test]
+fn init_deepseek_prints_the_hooks_snippet_and_the_bridge_instructions() {
+    let dir = tempfile::tempdir().unwrap();
+    cmd(dir.path())
+        .args(["init", "deepseek"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("portzilla hook deepseek"))
+        .stdout(predicate::str::contains(r#""matcher": "bash|write|edit""#))
+        .stderr(predicate::str::contains("cordis.patch.yml"));
+}
+
+// ---- qwen ----
+
+fn qwen_input(command: &str, session: &str) -> String {
+    serde_json::json!({
+        "session_id": session,
+        "cwd": "/tmp",
+        "hook_event_name": "PreToolUse",
+        "tool_name": "run_shell_command",
+        "tool_input": { "command": command },
+        "tool_use_id": "call_01"
+    })
+    .to_string()
+}
+
+#[test]
+fn hook_qwen_denies_kill_of_a_foreign_session_live_lease() {
+    let _ports = lock_test_ports();
+    let dir = tempfile::tempdir().unwrap();
+    let own_pid = std::process::id();
+    let port = claim_live_lease(dir.path(), own_pid, Some("other-session"));
+
+    cmd(dir.path())
+        .args(["hook", "qwen"])
+        .write_stdin(qwen_input(&format!("kill {own_pid}"), "my-session"))
+        .assert()
+        .success()
+        .stdout(predicate::str::contains(r#""permissionDecision":"deny""#))
+        .stdout(predicate::str::contains(port.to_string()));
+}
+
+#[test]
+fn hook_qwen_allows_kill_of_an_own_session_live_lease() {
+    let dir = tempfile::tempdir().unwrap();
+    let own_pid = std::process::id();
+    cmd(dir.path())
+        .args([
+            "claim",
+            "3000",
+            "--tag",
+            "dev-server",
+            "--pid",
+            &own_pid.to_string(),
+            "--session",
+            "shared-session",
+        ])
+        .assert()
+        .success();
+
+    cmd(dir.path())
+        .args(["hook", "qwen"])
+        .write_stdin(qwen_input(&format!("kill {own_pid}"), "shared-session"))
+        .assert()
+        .success()
+        .stdout(predicate::str::is_empty());
+}
+
+#[test]
+fn init_qwen_prints_the_settings_snippet() {
+    let dir = tempfile::tempdir().unwrap();
+    cmd(dir.path())
+        .args(["init", "qwen"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("portzilla hook qwen"))
+        .stdout(predicate::str::contains("run_shell_command"))
+        .stderr(predicate::str::contains(".qwen/settings.json"));
+}
+
+// ---- crush ----
+
+fn crush_input(command: &str, session: &str) -> String {
+    serde_json::json!({
+        "session_id": session,
+        "cwd": "/tmp",
+        "hook_event_name": "PreToolUse",
+        "tool_name": "bash",
+        "tool_input": { "command": command },
+        "tool_use_id": "call_01"
+    })
+    .to_string()
+}
+
+#[test]
+fn hook_crush_denies_kill_of_a_foreign_session_live_lease() {
+    let _ports = lock_test_ports();
+    let dir = tempfile::tempdir().unwrap();
+    let own_pid = std::process::id();
+    let port = claim_live_lease(dir.path(), own_pid, Some("other-session"));
+
+    cmd(dir.path())
+        .args(["hook", "crush"])
+        .write_stdin(crush_input(&format!("kill {own_pid}"), "my-session"))
+        .assert()
+        .success()
+        .stdout(predicate::str::contains(r#""permissionDecision":"deny""#))
+        .stdout(predicate::str::contains(port.to_string()));
+}
+
+#[test]
+fn init_crush_prints_the_config_snippet() {
+    let dir = tempfile::tempdir().unwrap();
+    cmd(dir.path())
+        .args(["init", "crush"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("portzilla hook crush"))
+        .stdout(predicate::str::contains(r#""matcher": "^bash$""#))
+        .stderr(predicate::str::contains("crush.json"));
+}
+
+// ---- copilot ----
+
+fn copilot_input(command: &str, session: &str) -> String {
+    serde_json::json!({
+        "hook_event_name": "PreToolUse",
+        "session_id": session,
+        "cwd": "/tmp",
+        "tool_name": "Bash",
+        "tool_input": { "command": command }
+    })
+    .to_string()
+}
+
+#[test]
+fn hook_copilot_denies_kill_of_a_foreign_session_live_lease() {
+    let _ports = lock_test_ports();
+    let dir = tempfile::tempdir().unwrap();
+    let own_pid = std::process::id();
+    let port = claim_live_lease(dir.path(), own_pid, Some("other-session"));
+
+    cmd(dir.path())
+        .args(["hook", "copilot"])
+        .write_stdin(copilot_input(&format!("kill {own_pid}"), "my-session"))
+        .assert()
+        .success()
+        .stdout(predicate::str::contains(r#""permissionDecision":"deny""#))
+        .stdout(predicate::str::contains(port.to_string()));
+}
+
+#[test]
+fn hook_copilot_camel_case_payload_is_accepted() {
+    let dir = tempfile::tempdir().unwrap();
+    let payload = serde_json::json!({
+        "sessionId": "abc123",
+        "cwd": "/tmp",
+        "toolName": "bash",
+        "toolArgs": { "command": "kill 999999" }
+    })
+    .to_string();
+
+    cmd(dir.path())
+        .args(["hook", "copilot"])
+        .write_stdin(payload)
+        .assert()
+        .success()
+        .stdout(predicate::str::contains(r#""permissionDecision":"allow""#));
+}
+
+#[test]
+fn init_copilot_prints_the_hooks_snippet() {
+    let dir = tempfile::tempdir().unwrap();
+    cmd(dir.path())
+        .args(["init", "copilot"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("portzilla hook copilot"))
+        .stdout(predicate::str::contains(r#""PreToolUse""#))
+        .stderr(predicate::str::contains(".copilot/hooks"));
+}
+
+// ---- goose ----
+
+fn goose_input(command: &str, session: &str) -> String {
+    serde_json::json!({
+        "event": "PreToolUse",
+        "session_id": session,
+        "matcher_context": "shell",
+        "tool_name": "shell",
+        "tool_input": { "command": command },
+        "working_dir": "/tmp",
+        "tool_call_id": "call_01"
+    })
+    .to_string()
+}
+
+#[test]
+fn hook_goose_denies_kill_of_a_foreign_session_live_lease() {
+    let _ports = lock_test_ports();
+    let dir = tempfile::tempdir().unwrap();
+    let own_pid = std::process::id();
+    let port = claim_live_lease(dir.path(), own_pid, Some("other-session"));
+
+    cmd(dir.path())
+        .args(["hook", "goose"])
+        .write_stdin(goose_input(&format!("kill {own_pid}"), "my-session"))
+        .assert()
+        .code(2)
+        .stdout(predicate::str::is_empty())
+        .stderr(
+            predicate::str::contains(port.to_string()).and(predicate::str::contains("dev-server")),
+        );
+}
+
+#[test]
+fn hook_goose_allows_kill_of_an_unleased_pid() {
+    let dir = tempfile::tempdir().unwrap();
+    cmd(dir.path())
+        .args(["hook", "goose"])
+        .write_stdin(goose_input("kill 999999", "abc123"))
+        .assert()
+        .success()
+        .stdout(predicate::str::is_empty());
+}
+
+#[test]
+fn init_goose_prints_the_plugin_files() {
+    let dir = tempfile::tempdir().unwrap();
+    cmd(dir.path())
+        .args(["init", "goose"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("portzilla hook goose"))
+        .stdout(predicate::str::contains(r#""matcher": "^shell$""#))
+        .stdout(predicate::str::contains(r#""name": "portzilla""#))
+        .stderr(predicate::str::contains(".agents/plugins"));
+}
+
+// ---- junie ----
+
+fn junie_input(command: &str, session: &str) -> String {
+    serde_json::json!({
+        "hook_event_name": "PreToolUse",
+        "session_id": session,
+        "tool_name": "Bash",
+        "tool_input": { "command": command, "run_in_background": false, "timeout": 30 }
+    })
+    .to_string()
+}
+
+#[test]
+fn hook_junie_denies_kill_of_a_foreign_session_live_lease() {
+    let _ports = lock_test_ports();
+    let dir = tempfile::tempdir().unwrap();
+    let own_pid = std::process::id();
+    let port = claim_live_lease(dir.path(), own_pid, Some("other-session"));
+
+    cmd(dir.path())
+        .args(["hook", "junie"])
+        .write_stdin(junie_input(&format!("kill {own_pid}"), "my-session"))
+        .assert()
+        .success()
+        .stdout(predicate::str::contains(r#""decision":"deny""#))
+        .stdout(predicate::str::contains(port.to_string()));
+}
+
+#[test]
+fn hook_junie_warn_reaches_the_model_as_additional_context() {
+    let dir = tempfile::tempdir().unwrap();
+    cmd(dir.path())
+        .args(["hook", "junie"])
+        .write_stdin(junie_input("pkill node", "abc123"))
+        .assert()
+        .success()
+        .stdout(predicate::str::contains(r#""additionalContext""#))
+        .stdout(predicate::str::contains("node"));
+}
+
+#[test]
+fn init_junie_prints_the_config_snippet() {
+    let dir = tempfile::tempdir().unwrap();
+    cmd(dir.path())
+        .args(["init", "junie"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("portzilla hook junie"))
+        .stdout(predicate::str::contains(r#""matcher": "Bash|powershell""#))
+        .stderr(predicate::str::contains(".junie/config.json"));
+}
+
+// ---- factory / augment ----
+
+#[test]
+fn hook_factory_denies_kill_of_a_foreign_session_live_lease() {
+    let _ports = lock_test_ports();
+    let dir = tempfile::tempdir().unwrap();
+    let own_pid = std::process::id();
+    claim_live_lease(dir.path(), own_pid, Some("other-session"));
+    let payload = serde_json::json!({
+        "session_id": "my-session",
+        "hook_event_name": "PreToolUse",
+        "tool_name": "Execute",
+        "tool_input": { "command": format!("kill {own_pid}") }
+    })
+    .to_string();
+
+    cmd(dir.path())
+        .args(["hook", "factory"])
+        .write_stdin(payload)
+        .assert()
+        .success()
+        .stdout(predicate::str::contains(r#""permissionDecision":"deny""#));
+}
+
+#[test]
+fn hook_augment_denies_kill_of_a_foreign_session_live_lease() {
+    let _ports = lock_test_ports();
+    let dir = tempfile::tempdir().unwrap();
+    let own_pid = std::process::id();
+    claim_live_lease(dir.path(), own_pid, Some("other-session"));
+    let payload = serde_json::json!({
+        "hook_event_name": "PreToolUse",
+        "conversation_id": "my-session",
+        "tool_name": "bash",
+        "tool_input": { "command": format!("kill {own_pid}") }
+    })
+    .to_string();
+
+    cmd(dir.path())
+        .args(["hook", "augment"])
+        .write_stdin(payload)
+        .assert()
+        .success()
+        .stdout(predicate::str::contains(r#""permissionDecision":"deny""#));
+}
+
+#[test]
+fn init_factory_and_augment_print_their_snippets() {
+    let dir = tempfile::tempdir().unwrap();
+    cmd(dir.path())
+        .args(["init", "factory"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("portzilla hook factory"))
+        .stdout(predicate::str::contains(r#""matcher": "Execute""#))
+        .stderr(predicate::str::contains(".factory/hooks.json"));
+
+    cmd(dir.path())
+        .args(["init", "augment"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("portzilla hook augment"))
+        .stdout(predicate::str::contains(r#""matcher": "bash""#))
+        .stderr(predicate::str::contains(".augment/settings.json"));
+}
+
+// ---- kiro ----
+
+#[test]
+fn hook_kiro_denies_kill_of_a_foreign_session_live_lease() {
+    let _ports = lock_test_ports();
+    let dir = tempfile::tempdir().unwrap();
+    let own_pid = std::process::id();
+    let port = claim_live_lease(dir.path(), own_pid, Some("other-session"));
+    let payload = serde_json::json!({
+        "hook_event_name": "PreToolUse",
+        "cwd": "/tmp",
+        "session_id": "my-session",
+        "tool_name": "execute_bash",
+        "tool_input": { "command": format!("kill {own_pid}") }
+    })
+    .to_string();
+
+    cmd(dir.path())
+        .args(["hook", "kiro"])
+        .write_stdin(payload)
+        .assert()
+        .code(2)
+        .stdout(predicate::str::is_empty())
+        .stderr(
+            predicate::str::contains(port.to_string()).and(predicate::str::contains("dev-server")),
+        );
+}
+
+#[test]
+fn init_kiro_prints_the_hook_file() {
+    let dir = tempfile::tempdir().unwrap();
+    cmd(dir.path())
+        .args(["init", "kiro"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("portzilla hook kiro"))
+        .stdout(predicate::str::contains(r#""trigger": "PreToolUse""#))
+        .stderr(predicate::str::contains(".kiro/hooks"));
+}
+
+// ---- kilo ----
+
+#[test]
+fn hook_kilo_denies_kill_of_a_foreign_session_live_lease() {
+    let _ports = lock_test_ports();
+    let dir = tempfile::tempdir().unwrap();
+    let own_pid = std::process::id();
+    claim_live_lease(dir.path(), own_pid, Some("other-session"));
+    let payload = serde_json::json!({
+        "session_id": "my-session",
+        "command": format!("kill {own_pid}")
+    })
+    .to_string();
+
+    cmd(dir.path())
+        .args(["hook", "kilo"])
+        .write_stdin(payload)
+        .assert()
+        .success()
+        .stdout(predicate::str::contains(r#""action":"deny""#));
+}
+
+#[test]
+fn init_kilo_prints_the_plugin_snippet() {
+    let dir = tempfile::tempdir().unwrap();
+    cmd(dir.path())
+        .args(["init", "kilo"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains(r#"export default { id: "portzilla", server }"#))
+        .stdout(predicate::str::contains(r#"["portzilla", "hook", "kilo"]"#))
+        .stderr(predicate::str::contains(".kilo/plugin"));
+}
+
+// ---- amp ----
+
+#[test]
+fn hook_amp_denies_kill_of_a_foreign_session_live_lease() {
+    let _ports = lock_test_ports();
+    let dir = tempfile::tempdir().unwrap();
+    let own_pid = std::process::id();
+    claim_live_lease(dir.path(), own_pid, Some("other-session"));
+    let payload = serde_json::json!({
+        "session_id": "T-thread",
+        "command": format!("kill {own_pid}")
+    })
+    .to_string();
+
+    cmd(dir.path())
+        .args(["hook", "amp"])
+        .write_stdin(payload)
+        .assert()
+        .success()
+        .stdout(predicate::str::contains(r#""action":"deny""#));
+}
+
+#[test]
+fn init_amp_prints_the_plugin_snippet() {
+    let dir = tempfile::tempdir().unwrap();
+    cmd(dir.path())
+        .args(["init", "amp"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains(r#"amp.on("tool.call""#))
+        .stdout(predicate::str::contains(r#"["portzilla", "hook", "amp"]"#))
+        .stderr(predicate::str::contains(".amp/plugins"));
+}
+
+// ---- cline ----
+
+#[test]
+fn hook_cline_denies_kill_of_a_foreign_session_live_lease() {
+    let _ports = lock_test_ports();
+    let dir = tempfile::tempdir().unwrap();
+    let own_pid = std::process::id();
+    claim_live_lease(dir.path(), own_pid, Some("other-session"));
+    let payload = serde_json::json!({
+        "session_id": "ses-1",
+        "command": format!("kill {own_pid}")
+    })
+    .to_string();
+
+    cmd(dir.path())
+        .args(["hook", "cline"])
+        .write_stdin(payload)
+        .assert()
+        .success()
+        .stdout(predicate::str::contains(r#""action":"deny""#));
+}
+
+#[test]
+fn init_cline_prints_the_plugin_snippet() {
+    let dir = tempfile::tempdir().unwrap();
+    cmd(dir.path())
+        .args(["init", "cline"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("const portzilla: AgentPlugin"))
+        .stdout(predicate::str::contains(r#"["hook", "cline"]"#))
+        .stderr(predicate::str::contains("pluginPaths"));
+}
+
 // ---- guard ----
 //
 // These tests spawn the real binary with `guard -- <fake script>` instead of

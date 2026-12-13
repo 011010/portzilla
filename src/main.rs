@@ -1,17 +1,30 @@
+mod amp;
 mod audit;
+mod augment;
 mod claude_code;
+mod cline;
 mod codex;
+mod copilot;
+mod crush;
 mod conflict;
 mod cursor;
+mod deepseek;
+mod factory;
 mod gemini;
+mod goose;
 mod guard;
 mod guard_cmd;
 mod hook_common;
 mod intent;
+mod junie;
+mod kilo;
 mod kimi;
+mod kiro;
 mod lease;
 mod mcp;
 mod opencode;
+mod pi;
+mod qwen;
 mod slot;
 mod slot_config;
 mod slot_runtime;
@@ -447,6 +460,88 @@ enum HookHarness {
     /// action JSON protocol.
     #[command(name = "opencode")]
     OpenCode,
+    /// Run as a DeepSeek Harness `PreToolUse`/`PostToolUse` hook through the
+    /// official Claude Code compatibility bridge: reads the Claude-dialect
+    /// payload JSON from stdin (tool names are lowercase), normalizes them,
+    /// and writes the Claude-compatible hook response JSON to stdout. By
+    /// default, portzilla-side errors fail open; `PORTZILLA_FAIL_CLOSED=1`
+    /// enables fail-closed behavior.
+    #[command(name = "deepseek")]
+    DeepSeek,
+    /// Run the binary side of Pi's kill-guard: called by the Pi extension
+    /// shim (printed by `portzilla init pi`), reads the shim's
+    /// verdict-request JSON from stdin, evaluates the command against the
+    /// lease registry, and writes the verdict JSON to stdout. Always exits
+    /// 0 — the verdict is the JSON, never the exit code. By default,
+    /// portzilla-side errors produce an allow verdict;
+    /// `PORTZILLA_FAIL_CLOSED=1` produces a deny verdict.
+    #[command(name = "pi")]
+    Pi,
+    /// Run as a Qwen Code `PreToolUse`/`PostToolUse` hook: reads the
+    /// Claude-shaped payload JSON from stdin (the shell tool is named
+    /// `run_shell_command`), normalizes the tool names, and writes the
+    /// hook response JSON to stdout. By default, portzilla-side errors fail
+    /// open; `PORTZILLA_FAIL_CLOSED=1` enables fail-closed behavior.
+    #[command(name = "qwen")]
+    Qwen,
+    /// Run as a Crush `PreToolUse` hook: reads the Claude-shaped payload JSON
+    /// from stdin (tool names are lowercase), normalizes them, and writes the
+    /// hook response JSON to stdout. By default, portzilla-side errors fail
+    /// open; `PORTZILLA_FAIL_CLOSED=1` enables fail-closed behavior.
+    #[command(name = "crush")]
+    Crush,
+    /// Run as a GitHub Copilot CLI `preToolUse` hook: reads the payload JSON
+    /// (either camelCase or the VS Code-compatible snake_case dialect),
+    /// evaluates the shell command, and writes Copilot's decision JSON to
+    /// stdout. Always exits 0: Copilot treats a non-zero exit as a deny, and
+    /// portzilla is fail-open by default.
+    #[command(name = "copilot")]
+    Copilot,
+    /// Run as a Goose `PreToolUse` hook: reads the Open Plugins payload JSON
+    /// from stdin, evaluates `tool_input.command` against the lease registry,
+    /// and signals the verdict through goose's exit-code contract (exit 2 +
+    /// stderr blocks, exit 0 allows).
+    #[command(name = "goose")]
+    Goose,
+    /// Run as a Junie (JetBrains CLI) `PreToolUse` hook: reads the payload
+    /// JSON from stdin, evaluates the shell command, and writes Junie's
+    /// decision JSON (`{decision, reason, additionalContext}`) to stdout.
+    /// Always exits 0; a deny is the JSON decision.
+    #[command(name = "junie")]
+    Junie,
+    /// Run as a Factory Droid `PreToolUse` hook: reads the Claude-shaped
+    /// payload JSON from stdin (`Execute` is the shell tool), normalizes the
+    /// tool names, and writes the hook response JSON to stdout.
+    #[command(name = "factory")]
+    Factory,
+    /// Run as an Augment Code `PreToolUse` hook: reads the payload JSON from
+    /// stdin (`conversation_id` is the session field), normalizes it, and
+    /// writes the hook response JSON to stdout.
+    #[command(name = "augment")]
+    Augment,
+    /// Run as a Kiro `PreToolUse` hook: reads the payload JSON from stdin,
+    /// evaluates `tool_input.command`, and signals the verdict through exit
+    /// codes (exit 2 + stderr blocks, exit 0 allows).
+    #[command(name = "kiro")]
+    Kiro,
+    /// Run the binary side of Kilo Code's kill-guard: called by the Kilo
+    /// plugin shim (printed by `portzilla init kilo`), reads the shim's
+    /// verdict-request JSON from stdin, evaluates it, and writes the verdict
+    /// JSON to stdout. Always exits 0; the verdict is the JSON.
+    #[command(name = "kilo")]
+    Kilo,
+    /// Run the binary side of Amp's kill-guard: called by the Amp plugin
+    /// shim (printed by `portzilla init amp`), reads the shim's
+    /// verdict-request JSON from stdin, and writes the verdict JSON to
+    /// stdout. Always exits 0; the verdict is the JSON.
+    #[command(name = "amp")]
+    Amp,
+    /// Run the binary side of Cline's kill-guard: called by the Cline plugin
+    /// shim (printed by `portzilla init cline`), reads the shim's
+    /// verdict-request JSON from stdin, and writes the verdict JSON to
+    /// stdout. Always exits 0; the verdict is the JSON.
+    #[command(name = "cline")]
+    Cline,
 }
 
 #[derive(Subcommand)]
@@ -475,6 +570,47 @@ enum InitHarness {
     /// `portzilla hook opencode`), plus where to save it.
     #[command(name = "opencode")]
     OpenCode,
+    /// Print the `hooks.json` fragment for DeepSeek Harness (loaded by the
+    /// official Claude Code compatibility bridge) and how to mount it.
+    #[command(name = "deepseek")]
+    DeepSeek,
+    /// Print the full source of the Pi extension shim (its `tool_call`
+    /// handler shells out to `portzilla hook pi`), plus where to save it.
+    #[command(name = "pi")]
+    Pi,
+    /// Print the settings.json snippet for Qwen Code and where to save it.
+    #[command(name = "qwen")]
+    Qwen,
+    /// Print the crush.json snippet that registers the kill-guard.
+    #[command(name = "crush")]
+    Crush,
+    /// Print the Copilot CLI hooks JSON snippet and where to save it.
+    #[command(name = "copilot")]
+    Copilot,
+    /// Print the goose plugin hooks.json + plugin.json and where to put them.
+    #[command(name = "goose")]
+    Goose,
+    /// Print the ~/.junie/config.json hooks fragment.
+    #[command(name = "junie")]
+    Junie,
+    /// Print the Factory Droid hooks.json fragment.
+    #[command(name = "factory")]
+    Factory,
+    /// Print the Augment Code settings.json hooks fragment.
+    #[command(name = "augment")]
+    Augment,
+    /// Print the .kiro/hooks/portzilla.json hook file.
+    #[command(name = "kiro")]
+    Kiro,
+    /// Print the full source of the Kilo plugin shim and where to save it.
+    #[command(name = "kilo")]
+    Kilo,
+    /// Print the full source of the Amp plugin shim and where to save it.
+    #[command(name = "amp")]
+    Amp,
+    /// Print the full source of the Cline plugin shim and how to register it.
+    #[command(name = "cline")]
+    Cline,
     /// Print the `portzilla` agent skill (`SKILL.md`) for running dev
     /// servers under `portzilla run`: stdout is the skill file verbatim.
     Skill,
@@ -614,6 +750,19 @@ fn run() -> Result<(), RunError> {
             InitHarness::Codex => print_init_codex(),
             InitHarness::Kimi => print_init_kimi(),
             InitHarness::OpenCode => print_init_opencode(),
+            InitHarness::DeepSeek => print_init_deepseek(),
+            InitHarness::Pi => print_init_pi(),
+            InitHarness::Qwen => print_init_qwen(),
+            InitHarness::Crush => print_init_crush(),
+            InitHarness::Copilot => print_init_copilot(),
+            InitHarness::Goose => print_init_goose(),
+            InitHarness::Junie => print_init_junie(),
+            InitHarness::Factory => print_init_factory(),
+            InitHarness::Augment => print_init_augment(),
+            InitHarness::Kiro => print_init_kiro(),
+            InitHarness::Kilo => print_init_kilo(),
+            InitHarness::Amp => print_init_amp(),
+            InitHarness::Cline => print_init_cline(),
             InitHarness::Skill => print_init_skill(),
             InitHarness::Windsurf => print_init_windsurf(),
         },
@@ -630,6 +779,19 @@ fn run() -> Result<(), RunError> {
             HookHarness::Kimi => run_hook_kimi(),
             HookHarness::OpenCode => run_hook_opencode(),
             HookHarness::Windsurf => run_hook_windsurf(),
+            HookHarness::DeepSeek => run_hook_deepseek(),
+            HookHarness::Pi => run_hook_pi(),
+            HookHarness::Qwen => run_hook_qwen(),
+            HookHarness::Crush => run_hook_crush(),
+            HookHarness::Copilot => run_hook_copilot(),
+            HookHarness::Goose => run_hook_goose(),
+            HookHarness::Junie => run_hook_junie(),
+            HookHarness::Factory => run_hook_factory(),
+            HookHarness::Augment => run_hook_augment(),
+            HookHarness::Kiro => run_hook_kiro(),
+            HookHarness::Kilo => run_hook_kilo(),
+            HookHarness::Amp => run_hook_amp(),
+            HookHarness::Cline => run_hook_cline(),
         },
 
         // `guard` either execs the given command (never returns on unix
@@ -1413,6 +1575,887 @@ fn run_hook_claude_code() {
     }
 }
 
+/// Runs the DeepSeek Harness hook through the official Claude Code
+/// compatibility bridge. Same fail-open boundary and store handling as
+/// [`run_hook_claude_code`]; the adapter only normalizes DeepSeek's lowercase
+/// tool names before delegating to the shared Claude-dialect logic.
+fn run_hook_deepseek() {
+    let fail_closed = fail_closed_mode();
+    let raw_input = match read_hook_stdin(HOOK_STDIN_LIMIT) {
+        Ok(input) => input,
+        Err(cause) => {
+            if fail_closed {
+                println!(
+                    "{}",
+                    claude_code::fail_closed_response(&fail_closed_reason(&cause))
+                );
+                return;
+            }
+            eprintln!("portzilla hook deepseek: {cause}, failing open (allow)");
+            return;
+        }
+    };
+
+    let leases = match Store::open(None).and_then(|store| store.list()) {
+        Ok(leases) => leases,
+        Err(err) => {
+            if fail_closed {
+                println!(
+                    "{}",
+                    claude_code::fail_closed_response(&fail_closed_reason(&format!("{err:#}")))
+                );
+                return;
+            }
+            eprintln!(
+                "portzilla hook deepseek: failed to read the lease store, failing open (allow): {err:#}"
+            );
+            Vec::new()
+        }
+    };
+
+    let intents = match IntentStore::open(None) {
+        Ok(store) => Some(store),
+        Err(err) => {
+            eprintln!("portzilla hook deepseek: failed to open the file-intent store: {err:#}");
+            None
+        }
+    };
+
+    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        deepseek::handle_with_policy(
+            &raw_input,
+            &leases,
+            &SystemPidChecker,
+            intents.as_ref(),
+            fail_closed,
+        )
+    }));
+
+    match result {
+        Ok(outcome) => {
+            persist_hook_evidence(outcome.audit, audit::AuditHarness::DeepSeek);
+            if let Some(json) = outcome.stdout_json {
+                println!("{json}");
+            }
+            if let Some(note) = outcome.stderr_note {
+                eprintln!("{note}");
+            }
+        }
+        Err(_) => {
+            if fail_closed {
+                println!(
+                    "{}",
+                    claude_code::fail_closed_response(&fail_closed_reason(
+                        "internal error while evaluating the command",
+                    ))
+                );
+                return;
+            }
+            eprintln!(
+                "portzilla hook deepseek: internal error while evaluating the command, failing \
+                 open (allow)"
+            );
+        }
+    }
+}
+
+/// Runs the Qwen Code hook. Same fail-open boundary and store handling as
+/// [`run_hook_claude_code`]; the adapter only normalizes Qwen's tool names
+/// before delegating to the shared Claude-dialect logic.
+fn run_hook_qwen() {
+    let fail_closed = fail_closed_mode();
+    let raw_input = match read_hook_stdin(HOOK_STDIN_LIMIT) {
+        Ok(input) => input,
+        Err(cause) => {
+            if fail_closed {
+                println!(
+                    "{}",
+                    claude_code::fail_closed_response(&fail_closed_reason(&cause))
+                );
+                return;
+            }
+            eprintln!("portzilla hook qwen: {cause}, failing open (allow)");
+            return;
+        }
+    };
+
+    let leases = match Store::open(None).and_then(|store| store.list()) {
+        Ok(leases) => leases,
+        Err(err) => {
+            if fail_closed {
+                println!(
+                    "{}",
+                    claude_code::fail_closed_response(&fail_closed_reason(&format!("{err:#}")))
+                );
+                return;
+            }
+            eprintln!(
+                "portzilla hook qwen: failed to read the lease store, failing open (allow): {err:#}"
+            );
+            Vec::new()
+        }
+    };
+
+    let intents = match IntentStore::open(None) {
+        Ok(store) => Some(store),
+        Err(err) => {
+            eprintln!("portzilla hook qwen: failed to open the file-intent store: {err:#}");
+            None
+        }
+    };
+
+    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        qwen::handle_with_policy(
+            &raw_input,
+            &leases,
+            &SystemPidChecker,
+            intents.as_ref(),
+            fail_closed,
+        )
+    }));
+
+    match result {
+        Ok(outcome) => {
+            persist_hook_evidence(outcome.audit, audit::AuditHarness::Qwen);
+            if let Some(json) = outcome.stdout_json {
+                println!("{json}");
+            }
+            if let Some(note) = outcome.stderr_note {
+                eprintln!("{note}");
+            }
+        }
+        Err(_) => {
+            if fail_closed {
+                println!(
+                    "{}",
+                    claude_code::fail_closed_response(&fail_closed_reason(
+                        "internal error while evaluating the command",
+                    ))
+                );
+                return;
+            }
+            eprintln!(
+                "portzilla hook qwen: internal error while evaluating the command, failing open \
+                 (allow)"
+            );
+        }
+    }
+}
+
+/// Runs the Crush hook. Same fail-open boundary and store handling as
+/// [`run_hook_claude_code`]; the adapter only normalizes Crush's lowercase
+/// tool names before delegating to the shared Claude-dialect logic.
+fn run_hook_crush() {
+    let fail_closed = fail_closed_mode();
+    let raw_input = match read_hook_stdin(HOOK_STDIN_LIMIT) {
+        Ok(input) => input,
+        Err(cause) => {
+            if fail_closed {
+                println!(
+                    "{}",
+                    claude_code::fail_closed_response(&fail_closed_reason(&cause))
+                );
+                return;
+            }
+            eprintln!("portzilla hook crush: {cause}, failing open (allow)");
+            return;
+        }
+    };
+
+    let leases = match Store::open(None).and_then(|store| store.list()) {
+        Ok(leases) => leases,
+        Err(err) => {
+            if fail_closed {
+                println!(
+                    "{}",
+                    claude_code::fail_closed_response(&fail_closed_reason(&format!("{err:#}")))
+                );
+                return;
+            }
+            eprintln!(
+                "portzilla hook crush: failed to read the lease store, failing open (allow): {err:#}"
+            );
+            Vec::new()
+        }
+    };
+
+    let intents = match IntentStore::open(None) {
+        Ok(store) => Some(store),
+        Err(err) => {
+            eprintln!("portzilla hook crush: failed to open the file-intent store: {err:#}");
+            None
+        }
+    };
+
+    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        crush::handle_with_policy(
+            &raw_input,
+            &leases,
+            &SystemPidChecker,
+            intents.as_ref(),
+            fail_closed,
+        )
+    }));
+
+    match result {
+        Ok(outcome) => {
+            persist_hook_evidence(outcome.audit, audit::AuditHarness::Crush);
+            if let Some(json) = outcome.stdout_json {
+                println!("{json}");
+            }
+            if let Some(note) = outcome.stderr_note {
+                eprintln!("{note}");
+            }
+        }
+        Err(_) => {
+            if fail_closed {
+                println!(
+                    "{}",
+                    claude_code::fail_closed_response(&fail_closed_reason(
+                        "internal error while evaluating the command",
+                    ))
+                );
+                return;
+            }
+            eprintln!(
+                "portzilla hook crush: internal error while evaluating the command, failing open \
+                 (allow)"
+            );
+        }
+    }
+}
+
+/// Runs the GitHub Copilot CLI `preToolUse` hook. Unlike every other adapter it
+/// must always exit 0: Copilot treats a non-zero exit as a deny even when the
+/// JSON says allow, and portzilla is fail-open by default.
+fn run_hook_copilot() {
+    let fail_closed = fail_closed_mode();
+    let raw_input = match read_hook_stdin(HOOK_STDIN_LIMIT) {
+        Ok(input) => input,
+        Err(cause) => {
+            if fail_closed {
+                println!(
+                    "{}",
+                    copilot::fail_closed_response(&fail_closed_reason(&cause))
+                );
+                return;
+            }
+            eprintln!("portzilla hook copilot: {cause}, failing open (allow)");
+            println!(r#"{{"permissionDecision":"allow"}}"#);
+            return;
+        }
+    };
+
+    let leases = match Store::open(None).and_then(|store| store.list()) {
+        Ok(leases) => leases,
+        Err(err) => {
+            if fail_closed {
+                println!(
+                    "{}",
+                    copilot::fail_closed_response(&fail_closed_reason(&format!("{err:#}")))
+                );
+                return;
+            }
+            eprintln!(
+                "portzilla hook copilot: failed to read the lease store, failing open (allow): {err:#}"
+            );
+            Vec::new()
+        }
+    };
+
+    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        copilot::handle_with_policy(&raw_input, &leases, &SystemPidChecker, fail_closed)
+    }));
+
+    match result {
+        Ok(outcome) => {
+            persist_hook_evidence(outcome.audit, audit::AuditHarness::Copilot);
+            println!("{}", outcome.stdout_json);
+            if let Some(note) = outcome.stderr_note {
+                eprintln!("{note}");
+            }
+        }
+        Err(_) => {
+            if fail_closed {
+                println!(
+                    "{}",
+                    copilot::fail_closed_response(&fail_closed_reason(
+                        "internal error while evaluating the command",
+                    ))
+                );
+                return;
+            }
+            eprintln!(
+                "portzilla hook copilot: internal error while evaluating the command, failing \
+                 open (allow)"
+            );
+            println!(r#"{{"permissionDecision":"allow"}}"#);
+        }
+    }
+}
+
+/// Runs the Goose `PreToolUse` hook. Same exit-code-driven fail-open boundary
+/// as `run_hook_windsurf`: exit 2 + stderr blocks, exit 0 allows.
+fn run_hook_goose() {
+    let fail_closed = fail_closed_mode();
+    let raw_input = match read_hook_stdin(HOOK_STDIN_LIMIT) {
+        Ok(input) => input,
+        Err(cause) => {
+            if fail_closed {
+                eprintln!("{}", fail_closed_reason(&cause));
+                std::process::exit(2);
+            }
+            eprintln!("portzilla hook goose: {cause}, failing open (allow)");
+            return;
+        }
+    };
+
+    let leases = match Store::open(None).and_then(|store| store.list()) {
+        Ok(leases) => leases,
+        Err(err) => {
+            if fail_closed {
+                eprintln!("{}", fail_closed_reason(&format!("{err:#}")));
+                std::process::exit(2);
+            }
+            eprintln!(
+                "portzilla hook goose: failed to read the lease store, failing open (allow): {err:#}"
+            );
+            Vec::new()
+        }
+    };
+
+    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        goose::handle_with_policy(&raw_input, &leases, &SystemPidChecker, fail_closed)
+    }));
+
+    match result {
+        Ok(outcome) => {
+            persist_hook_evidence(outcome.audit, audit::AuditHarness::Goose);
+            if let Some(text) = outcome.stdout_text {
+                println!("{text}");
+            }
+            if let Some(note) = outcome.stderr_note {
+                eprintln!("{note}");
+            }
+            if outcome.exit_code != 0 {
+                std::process::exit(outcome.exit_code);
+            }
+        }
+        Err(_) => {
+            if fail_closed {
+                eprintln!(
+                    "{}",
+                    fail_closed_reason("internal error while evaluating the command")
+                );
+                std::process::exit(2);
+            }
+            eprintln!(
+                "portzilla hook goose: internal error while evaluating the command, failing open \
+                 (allow)"
+            );
+        }
+    }
+}
+
+/// Runs the Junie `PreToolUse` hook. The deny is Junie's decision JSON, so
+/// the exit code is always 0 and only the printed decision matters.
+fn run_hook_junie() {
+    let fail_closed = fail_closed_mode();
+    let raw_input = match read_hook_stdin(HOOK_STDIN_LIMIT) {
+        Ok(input) => input,
+        Err(cause) => {
+            if fail_closed {
+                println!(
+                    "{}",
+                    junie::fail_closed_response(&fail_closed_reason(&cause))
+                );
+                return;
+            }
+            eprintln!("portzilla hook junie: {cause}, failing open (allow)");
+            return;
+        }
+    };
+
+    let leases = match Store::open(None).and_then(|store| store.list()) {
+        Ok(leases) => leases,
+        Err(err) => {
+            if fail_closed {
+                println!(
+                    "{}",
+                    junie::fail_closed_response(&fail_closed_reason(&format!("{err:#}")))
+                );
+                return;
+            }
+            eprintln!(
+                "portzilla hook junie: failed to read the lease store, failing open (allow): {err:#}"
+            );
+            Vec::new()
+        }
+    };
+
+    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        junie::handle_with_policy(&raw_input, &leases, &SystemPidChecker, fail_closed)
+    }));
+
+    match result {
+        Ok(outcome) => {
+            persist_hook_evidence(outcome.audit, audit::AuditHarness::Junie);
+            if let Some(text) = outcome.stdout_text {
+                println!("{text}");
+            }
+            if let Some(note) = outcome.stderr_note {
+                eprintln!("{note}");
+            }
+        }
+        Err(_) => {
+            if fail_closed {
+                println!(
+                    "{}",
+                    junie::fail_closed_response(&fail_closed_reason(
+                        "internal error while evaluating the command",
+                    ))
+                );
+                return;
+            }
+            eprintln!(
+                "portzilla hook junie: internal error while evaluating the command, failing open \
+                 (allow)"
+            );
+        }
+    }
+}
+
+/// Runs the Factory Droid hook. Same fail-open boundary and store handling as
+/// [`run_hook_claude_code`], delegating after tool-name normalization.
+fn run_hook_factory() {
+    let fail_closed = fail_closed_mode();
+    let raw_input = match read_hook_stdin(HOOK_STDIN_LIMIT) {
+        Ok(input) => input,
+        Err(cause) => {
+            if fail_closed {
+                println!(
+                    "{}",
+                    claude_code::fail_closed_response(&fail_closed_reason(&cause))
+                );
+                return;
+            }
+            eprintln!("portzilla hook factory: {cause}, failing open (allow)");
+            return;
+        }
+    };
+
+    let leases = match Store::open(None).and_then(|store| store.list()) {
+        Ok(leases) => leases,
+        Err(err) => {
+            if fail_closed {
+                println!(
+                    "{}",
+                    claude_code::fail_closed_response(&fail_closed_reason(&format!("{err:#}")))
+                );
+                return;
+            }
+            eprintln!(
+                "portzilla hook factory: failed to read the lease store, failing open (allow): {err:#}"
+            );
+            Vec::new()
+        }
+    };
+
+    let intents = match IntentStore::open(None) {
+        Ok(store) => Some(store),
+        Err(err) => {
+            eprintln!("portzilla hook factory: failed to open the file-intent store: {err:#}");
+            None
+        }
+    };
+
+    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        factory::handle_with_policy(
+            &raw_input,
+            &leases,
+            &SystemPidChecker,
+            intents.as_ref(),
+            fail_closed,
+        )
+    }));
+
+    match result {
+        Ok(outcome) => {
+            persist_hook_evidence(outcome.audit, audit::AuditHarness::Factory);
+            if let Some(json) = outcome.stdout_json {
+                println!("{json}");
+            }
+            if let Some(note) = outcome.stderr_note {
+                eprintln!("{note}");
+            }
+        }
+        Err(_) => {
+            if fail_closed {
+                println!(
+                    "{}",
+                    claude_code::fail_closed_response(&fail_closed_reason(
+                        "internal error while evaluating the command",
+                    ))
+                );
+                return;
+            }
+            eprintln!(
+                "portzilla hook factory: internal error while evaluating the command, failing \
+                 open (allow)"
+            );
+        }
+    }
+}
+
+/// Runs the Augment Code hook. Same boundary and store handling as
+/// [`run_hook_factory`].
+fn run_hook_augment() {
+    let fail_closed = fail_closed_mode();
+    let raw_input = match read_hook_stdin(HOOK_STDIN_LIMIT) {
+        Ok(input) => input,
+        Err(cause) => {
+            if fail_closed {
+                println!(
+                    "{}",
+                    claude_code::fail_closed_response(&fail_closed_reason(&cause))
+                );
+                return;
+            }
+            eprintln!("portzilla hook augment: {cause}, failing open (allow)");
+            return;
+        }
+    };
+
+    let leases = match Store::open(None).and_then(|store| store.list()) {
+        Ok(leases) => leases,
+        Err(err) => {
+            if fail_closed {
+                println!(
+                    "{}",
+                    claude_code::fail_closed_response(&fail_closed_reason(&format!("{err:#}")))
+                );
+                return;
+            }
+            eprintln!(
+                "portzilla hook augment: failed to read the lease store, failing open (allow): {err:#}"
+            );
+            Vec::new()
+        }
+    };
+
+    let intents = match IntentStore::open(None) {
+        Ok(store) => Some(store),
+        Err(err) => {
+            eprintln!("portzilla hook augment: failed to open the file-intent store: {err:#}");
+            None
+        }
+    };
+
+    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        augment::handle_with_policy(
+            &raw_input,
+            &leases,
+            &SystemPidChecker,
+            intents.as_ref(),
+            fail_closed,
+        )
+    }));
+
+    match result {
+        Ok(outcome) => {
+            persist_hook_evidence(outcome.audit, audit::AuditHarness::Augment);
+            if let Some(json) = outcome.stdout_json {
+                println!("{json}");
+            }
+            if let Some(note) = outcome.stderr_note {
+                eprintln!("{note}");
+            }
+        }
+        Err(_) => {
+            if fail_closed {
+                println!(
+                    "{}",
+                    claude_code::fail_closed_response(&fail_closed_reason(
+                        "internal error while evaluating the command",
+                    ))
+                );
+                return;
+            }
+            eprintln!(
+                "portzilla hook augment: internal error while evaluating the command, failing \
+                 open (allow)"
+            );
+        }
+    }
+}
+
+/// Runs the Kiro `PreToolUse` hook. Exit-code driven like Windsurf: exit 2 +
+/// stderr blocks, exit 0 allows.
+fn run_hook_kiro() {
+    let fail_closed = fail_closed_mode();
+    let raw_input = match read_hook_stdin(HOOK_STDIN_LIMIT) {
+        Ok(input) => input,
+        Err(cause) => {
+            if fail_closed {
+                eprintln!("{}", fail_closed_reason(&cause));
+                std::process::exit(2);
+            }
+            eprintln!("portzilla hook kiro: {cause}, failing open (allow)");
+            return;
+        }
+    };
+
+    let leases = match Store::open(None).and_then(|store| store.list()) {
+        Ok(leases) => leases,
+        Err(err) => {
+            if fail_closed {
+                eprintln!("{}", fail_closed_reason(&format!("{err:#}")));
+                std::process::exit(2);
+            }
+            eprintln!(
+                "portzilla hook kiro: failed to read the lease store, failing open (allow): {err:#}"
+            );
+            Vec::new()
+        }
+    };
+
+    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        kiro::handle_with_policy(&raw_input, &leases, &SystemPidChecker, fail_closed)
+    }));
+
+    match result {
+        Ok(outcome) => {
+            persist_hook_evidence(outcome.audit, audit::AuditHarness::Kiro);
+            if let Some(text) = outcome.stdout_text {
+                println!("{text}");
+            }
+            if let Some(note) = outcome.stderr_note {
+                eprintln!("{note}");
+            }
+            if outcome.exit_code != 0 {
+                std::process::exit(outcome.exit_code);
+            }
+        }
+        Err(_) => {
+            if fail_closed {
+                eprintln!(
+                    "{}",
+                    fail_closed_reason("internal error while evaluating the command")
+                );
+                std::process::exit(2);
+            }
+            eprintln!(
+                "portzilla hook kiro: internal error while evaluating the command, failing open \
+                 (allow)"
+            );
+        }
+    }
+}
+
+/// Runs the binary side of Kilo Code's kill-guard, called by the plugin shim.
+/// Same failure boundary as [`run_hook_opencode`].
+fn run_hook_kilo() {
+    let fail_closed = fail_closed_mode();
+    let raw_input = match read_hook_stdin(HOOK_STDIN_LIMIT) {
+        Ok(input) => input,
+        Err(cause) => {
+            if fail_closed {
+                println!(
+                    "{}",
+                    kilo::fail_closed_response(&fail_closed_reason(&cause))
+                );
+                return;
+            }
+            eprintln!("portzilla hook kilo: {cause}, failing open (allow)");
+            println!(r#"{{"action":"allow"}}"#);
+            return;
+        }
+    };
+
+    let leases = match Store::open(None).and_then(|store| store.list()) {
+        Ok(leases) => leases,
+        Err(err) => {
+            if fail_closed {
+                println!(
+                    "{}",
+                    kilo::fail_closed_response(&fail_closed_reason(&format!("{err:#}")))
+                );
+                return;
+            }
+            eprintln!(
+                "portzilla hook kilo: failed to read the lease store, failing open (allow): {err:#}"
+            );
+            Vec::new()
+        }
+    };
+
+    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        kilo::handle_with_policy(&raw_input, &leases, &SystemPidChecker, fail_closed)
+    }));
+
+    match result {
+        Ok(outcome) => {
+            persist_hook_evidence(outcome.audit, audit::AuditHarness::Kilo);
+            println!("{}", outcome.stdout_json);
+            if let Some(note) = outcome.stderr_note {
+                eprintln!("{note}");
+            }
+        }
+        Err(_) => {
+            if fail_closed {
+                println!(
+                    "{}",
+                    kilo::fail_closed_response(&fail_closed_reason(
+                        "internal error while evaluating the command",
+                    ))
+                );
+                return;
+            }
+            eprintln!(
+                "portzilla hook kilo: internal error while evaluating the command, failing open \
+                 (allow)"
+            );
+            println!(r#"{{"action":"allow"}}"#);
+        }
+    }
+}
+
+/// Runs the binary side of Amp's kill-guard, called by the Amp plugin shim.
+/// Same failure boundary as [`run_hook_pi`].
+fn run_hook_amp() {
+    let fail_closed = fail_closed_mode();
+    let raw_input = match read_hook_stdin(HOOK_STDIN_LIMIT) {
+        Ok(input) => input,
+        Err(cause) => {
+            if fail_closed {
+                println!(
+                    "{}",
+                    amp::fail_closed_response(&fail_closed_reason(&cause))
+                );
+                return;
+            }
+            eprintln!("portzilla hook amp: {cause}, failing open (allow)");
+            println!(r#"{{"action":"allow"}}"#);
+            return;
+        }
+    };
+
+    let leases = match Store::open(None).and_then(|store| store.list()) {
+        Ok(leases) => leases,
+        Err(err) => {
+            if fail_closed {
+                println!(
+                    "{}",
+                    amp::fail_closed_response(&fail_closed_reason(&format!("{err:#}")))
+                );
+                return;
+            }
+            eprintln!(
+                "portzilla hook amp: failed to read the lease store, failing open (allow): {err:#}"
+            );
+            Vec::new()
+        }
+    };
+
+    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        amp::handle_with_policy(&raw_input, &leases, &SystemPidChecker, fail_closed)
+    }));
+
+    match result {
+        Ok(outcome) => {
+            persist_hook_evidence(outcome.audit, audit::AuditHarness::Amp);
+            println!("{}", outcome.stdout_json);
+            if let Some(note) = outcome.stderr_note {
+                eprintln!("{note}");
+            }
+        }
+        Err(_) => {
+            if fail_closed {
+                println!(
+                    "{}",
+                    amp::fail_closed_response(&fail_closed_reason(
+                        "internal error while evaluating the command",
+                    ))
+                );
+                return;
+            }
+            eprintln!(
+                "portzilla hook amp: internal error while evaluating the command, failing open \
+                 (allow)"
+            );
+            println!(r#"{{"action":"allow"}}"#);
+        }
+    }
+}
+
+/// Runs the binary side of Cline's kill-guard, called by the Cline plugin
+/// shim. Same failure boundary as [`run_hook_pi`].
+fn run_hook_cline() {
+    let fail_closed = fail_closed_mode();
+    let raw_input = match read_hook_stdin(HOOK_STDIN_LIMIT) {
+        Ok(input) => input,
+        Err(cause) => {
+            if fail_closed {
+                println!(
+                    "{}",
+                    cline::fail_closed_response(&fail_closed_reason(&cause))
+                );
+                return;
+            }
+            eprintln!("portzilla hook cline: {cause}, failing open (allow)");
+            println!(r#"{{"action":"allow"}}"#);
+            return;
+        }
+    };
+
+    let leases = match Store::open(None).and_then(|store| store.list()) {
+        Ok(leases) => leases,
+        Err(err) => {
+            if fail_closed {
+                println!(
+                    "{}",
+                    cline::fail_closed_response(&fail_closed_reason(&format!("{err:#}")))
+                );
+                return;
+            }
+            eprintln!(
+                "portzilla hook cline: failed to read the lease store, failing open (allow): {err:#}"
+            );
+            Vec::new()
+        }
+    };
+
+    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        cline::handle_with_policy(&raw_input, &leases, &SystemPidChecker, fail_closed)
+    }));
+
+    match result {
+        Ok(outcome) => {
+            persist_hook_evidence(outcome.audit, audit::AuditHarness::Cline);
+            println!("{}", outcome.stdout_json);
+            if let Some(note) = outcome.stderr_note {
+                eprintln!("{note}");
+            }
+        }
+        Err(_) => {
+            if fail_closed {
+                println!(
+                    "{}",
+                    cline::fail_closed_response(&fail_closed_reason(
+                        "internal error while evaluating the command",
+                    ))
+                );
+                return;
+            }
+            eprintln!(
+                "portzilla hook cline: internal error while evaluating the command, failing open \
+                 (allow)"
+            );
+            println!(r#"{{"action":"allow"}}"#);
+        }
+    }
+}
+
 /// Runs the Cursor `beforeShellExecution` hook. Same fail-open boundary as
 /// [`run_hook_claude_code`], adapted to Cursor's shape: it always prints an
 /// explicit JSON response (Cursor's own reference examples never rely on
@@ -1819,6 +2862,75 @@ fn run_hook_opencode() {
             eprintln!(
                 "portzilla hook opencode: internal error while evaluating the command, failing \
                  open (allow)"
+            );
+            println!(r#"{{"action":"allow"}}"#);
+        }
+    }
+}
+
+/// Runs the binary side of Pi's kill-guard, called by the extension shim.
+/// Same failure boundary as [`run_hook_opencode`]: stdout ALWAYS carries the
+/// verdict JSON and the exit code is always 0 (the shim reads the JSON).
+fn run_hook_pi() {
+    let fail_closed = fail_closed_mode();
+    let raw_input = match read_hook_stdin(HOOK_STDIN_LIMIT) {
+        Ok(input) => input,
+        Err(cause) => {
+            if fail_closed {
+                println!(
+                    "{}",
+                    pi::fail_closed_response(&fail_closed_reason(&cause))
+                );
+                return;
+            }
+            eprintln!("portzilla hook pi: {cause}, failing open (allow)");
+            println!(r#"{{"action":"allow"}}"#);
+            return;
+        }
+    };
+
+    let leases = match Store::open(None).and_then(|store| store.list()) {
+        Ok(leases) => leases,
+        Err(err) => {
+            if fail_closed {
+                println!(
+                    "{}",
+                    pi::fail_closed_response(&fail_closed_reason(&format!("{err:#}")))
+                );
+                return;
+            }
+            eprintln!(
+                "portzilla hook pi: failed to read the lease store, failing open (allow): {err:#}"
+            );
+            Vec::new()
+        }
+    };
+
+    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        pi::handle_with_policy(&raw_input, &leases, &SystemPidChecker, fail_closed)
+    }));
+
+    match result {
+        Ok(outcome) => {
+            persist_hook_evidence(outcome.audit, audit::AuditHarness::Pi);
+            println!("{}", outcome.stdout_json);
+            if let Some(note) = outcome.stderr_note {
+                eprintln!("{note}");
+            }
+        }
+        Err(_) => {
+            if fail_closed {
+                println!(
+                    "{}",
+                    pi::fail_closed_response(&fail_closed_reason(
+                        "internal error while evaluating the command",
+                    ))
+                );
+                return;
+            }
+            eprintln!(
+                "portzilla hook pi: internal error while evaluating the command, failing open \
+                 (allow)"
             );
             println!(r#"{{"action":"allow"}}"#);
         }
@@ -2301,6 +3413,188 @@ fn print_init_kimi() {
     eprintln!("Note: Kimi's hooks system is documented as Beta; re-verify when updating.");
 }
 
+fn print_init_qwen() {
+    eprintln!("Add the following to your Qwen Code settings (.qwen/settings.json for a");
+    eprintln!("project, or ~/.qwen/settings.json for your user) to register portzilla's");
+    eprintln!("kill-guard on the shell tool and its file-intent guard on the file tools:");
+    eprintln!();
+    println!("{}", qwen::SETTINGS_SNIPPET);
+    eprintln!();
+    eprintln!("If you already have a \"hooks\" key, merge the entries above into it instead of");
+    eprintln!("overwriting the file.");
+    eprintln!();
+    eprintln!("portzilla must be on PATH as `portzilla` for the hook command above to run.");
+    eprintln!("Verify with: portzilla --version");
+    eprintln!();
+    eprintln!("Note: Qwen's docs do not currently expose the session id to the shell commands");
+    eprintln!("the agent runs (only to the hook payload), so own-lease recognition is not");
+    eprintln!("available yet; foreign-lease protection works fully.");
+}
+
+fn print_init_crush() {
+    eprintln!("Add the following to your Crush config (project crush.json/crushrc, or");
+    eprintln!("~/.config/crush/crushrc) to register portzilla's kill-guard as a PreToolUse hook");
+    eprintln!("on the bash tool:");
+    eprintln!();
+    println!("{}", crush::CONFIG_SNIPPET);
+    eprintln!();
+    eprintln!("Hooks are preliminary in Crush. If you already have a \"hooks\" key, merge the");
+    eprintln!("entry into it instead of overwriting the file.");
+    eprintln!();
+    eprintln!("portzilla must be on PATH as `portzilla`. Verify with: portzilla --version");
+    eprintln!();
+    eprintln!("Note: the shell tool Crush spawns does not document the session id in its");
+    eprintln!("environment, so own-lease recognition is not available; foreign-lease");
+    eprintln!("protection works fully.");
+}
+
+fn print_init_copilot() {
+    eprintln!("Save the following as .github/hooks/portzilla.json (repository) or");
+    eprintln!("~/.copilot/hooks/portzilla.json (user) to register portzilla's kill-guard as a");
+    eprintln!("preToolUse hook:");
+    eprintln!();
+    println!("{}", copilot::CONFIG_SNIPPET);
+    eprintln!();
+    eprintln!("The PascalCase PreToolUse event uses Claude-style matcher semantics, so the");
+    eprintln!("\"Bash\" matcher covers both bash and powershell tool calls.");
+    eprintln!();
+    eprintln!("portzilla must be on PATH as `portzilla`. Verify with: portzilla --version");
+    eprintln!();
+    eprintln!("Note: Copilot CLI treats a hook crash or non-zero exit as a DENY even when the");
+    eprintln!("JSON says allow. portzilla's copilot hook always exits 0 and renders an explicit");
+    eprintln!("decision, preserving fail-open behavior (fail-closed with");
+    eprintln!("PORTZILLA_FAIL_CLOSED=1).");
+    eprintln!();
+    eprintln!("Note: the session id reaches the hook payload, but no variable exposing it to");
+    eprintln!("the agent's shell commands is documented, so own-lease recognition is not");
+    eprintln!("available yet.");
+}
+
+fn print_init_goose() {
+    eprintln!("Goose loads hooks from a plugin directory. Create one, for example");
+    eprintln!("~/.agents/plugins/portzilla/ (user) or .agents/plugins/portzilla/ (project), with");
+    eprintln!("two files.");
+    eprintln!();
+    eprintln!("plugin.json:");
+    eprintln!();
+    println!("{}", goose::PLUGIN_MANIFEST);
+    eprintln!();
+    eprintln!("hooks/hooks.json:");
+    eprintln!();
+    println!("{}", goose::CONFIG_SNIPPET);
+    eprintln!();
+    eprintln!("Portzilla's hook exits 2 with the reason on stderr to block a foreign kill, and 0");
+    eprintln!("otherwise. goose's on_failure defaults to allow, matching portzilla's fail-open");
+    eprintln!("default; set on_failure to \"block\" (and PORTZILLA_FAIL_CLOSED=1) for the other");
+    eprintln!("end of the tradeoff.");
+    eprintln!();
+    eprintln!("portzilla must be on PATH as `portzilla`. Verify with: portzilla --version");
+    eprintln!();
+    eprintln!("Own-lease recognition works: Goose exposes AGENT_SESSION_ID to the shell");
+    eprintln!("commands of its Developer extension, so claim with --session \"$AGENT_SESSION_ID\".");
+}
+
+fn print_init_junie() {
+    eprintln!("Add the following to your Junie CLI config (~/.junie/config.json) to register");
+    eprintln!("portzilla's kill-guard as a PreToolUse hook on shell tools:");
+    eprintln!();
+    println!("{}", junie::CONFIG_SNIPPET);
+    eprintln!();
+    eprintln!("If you already have a \"hooks\" object, merge the entry into it. Project-local");
+    eprintln!("hooks in <project>/.junie/config.json are ignored by default; pass the file with");
+    eprintln!("--config-location if you want them loaded.");
+    eprintln!();
+    eprintln!("portzilla must be on PATH as `portzilla`. Verify with: portzilla --version");
+    eprintln!();
+    eprintln!("A foreign-lease deny is delivered as decision JSON, so the reason reaches the");
+    eprintln!("model. A warn reaches it through additionalContext. To fail closed on hook");
+    eprintln!("errors, set \"blockOnError\": true in the hook entry and export");
+    eprintln!("PORTZILLA_FAIL_CLOSED=1.");
+}
+
+fn print_init_factory() {
+    eprintln!("Add the following to your Factory Droid hooks config (.factory/hooks.json for a");
+    eprintln!("project, or ~/.factory/hooks.json for your user) to register portzilla's");
+    eprintln!("kill-guard on the Execute shell tool:");
+    eprintln!();
+    println!("{}", factory::CONFIG_SNIPPET);
+    eprintln!();
+    eprintln!("portzilla must be on PATH as `portzilla`. Verify with: portzilla --version");
+    eprintln!();
+    eprintln!("Own-lease recognition is not available: the shell environment does not");
+    eprintln!("document the session id. Foreign-lease protection works fully.");
+}
+
+fn print_init_augment() {
+    eprintln!("Add the following to your Augment Code settings (~/.augment/settings.json for a");
+    eprintln!("user, or .augment/settings.json in the workspace) to register portzilla's");
+    eprintln!("kill-guard on the bash tool:");
+    eprintln!();
+    println!("{}", augment::CONFIG_SNIPPET);
+    eprintln!();
+    eprintln!("portzilla must be on PATH as `portzilla`. Verify with: portzilla --version");
+    eprintln!();
+    eprintln!("The adapter maps Augment's conversation_id to the session and normalizes the");
+    eprintln!("lowercase tool names before sharing the Claude-dialect logic.");
+}
+
+fn print_init_kiro() {
+    eprintln!("Save the following as .kiro/hooks/portzilla.json in your project (or");
+    eprintln!("~/.kiro/hooks/portzilla.json for every workspace in CLI V3) to register");
+    eprintln!("portzilla's kill-guard as a PreToolUse hook on shell tools:");
+    eprintln!();
+    println!("{}", kiro::CONFIG_SNIPPET);
+    eprintln!();
+    eprintln!("Kiro hooks activate automatically when a session starts. The command");
+    eprintln!("receives the session context as JSON on stdin.");
+    eprintln!();
+    eprintln!("portzilla must be on PATH as `portzilla`. Verify with: portzilla --version");
+    eprintln!();
+    eprintln!("Note: own-lease recognition is not available because no variable exposing");
+    eprintln!("the session id to the agent's shell commands is documented; foreign-lease");
+    eprintln!("protection works fully.");
+}
+
+fn print_init_kilo() {
+    eprintln!("portzilla's guard for Kilo Code is a plugin shim, because Kilo plugins run");
+    eprintln!("in-process as TypeScript/JavaScript modules. Save the file below as:");
+    eprintln!();
+    eprintln!("  .kilo/plugin/portzilla.ts             (project level)");
+    eprintln!("  ~/.config/kilo/plugin/portzilla.ts    (user level)");
+    eprintln!();
+    println!("{}", kilo::PLUGIN_SNIPPET);
+    eprintln!();
+    eprintln!("portzilla must be on PATH as `portzilla`. Verify with: portzilla --version");
+}
+
+fn print_init_amp() {
+    eprintln!("portzilla's guard for Amp is a plugin shim. Save the file below as:");
+    eprintln!();
+    eprintln!("  .amp/plugins/portzilla.ts            (project level)");
+    eprintln!("  ~/.config/amp/plugins/portzilla.ts   (system level)");
+    eprintln!();
+    eprintln!("Then run \"Reload Configuration\" from Amp's command palette.");
+    eprintln!();
+    println!("{}", amp::PLUGIN_SNIPPET);
+    eprintln!();
+    eprintln!("portzilla must be on PATH as `portzilla`. Verify with: portzilla --version");
+}
+
+fn print_init_cline() {
+    eprintln!("portzilla's guard for Cline is a plugin shim (an AgentPlugin from @cline/sdk).");
+    eprintln!("Save the file below, for example as .cline/plugins/portzilla.ts, and register it");
+    eprintln!("through `pluginPaths` in the session config:");
+    eprintln!();
+    eprintln!("  config: {{ pluginPaths: [\"/absolute/path/to/portzilla.ts\"] }}");
+    eprintln!();
+    println!("{}", cline::PLUGIN_SNIPPET);
+    eprintln!();
+    eprintln!("portzilla must be on PATH as `portzilla`. Verify with: portzilla --version");
+    eprintln!();
+    eprintln!("Cline budgets each plugin hook at 3 seconds, so the shim's subprocess budget is");
+    eprintln!("2.5 s.");
+}
+
 fn print_init_windsurf() {
     eprintln!("Add the following to your `.windsurf/hooks.json` (workspace) to register");
     eprintln!("portzilla's kill-guard as a pre_run_command hook (blocks dangerous commands like");
@@ -2379,6 +3673,74 @@ fn print_init_claude_code() {
     eprintln!();
     eprintln!("portzilla must be on PATH as `portzilla` for the hook command above to run.");
     eprintln!("Verify with: portzilla --version");
+}
+
+fn print_init_deepseek() {
+    eprintln!(
+        "DeepSeek Harness (dsh) loads Claude Code-style hooks through its official bridge,"
+    );
+    eprintln!("@deepseek-ai/dsh-hooks-claude-code. Save the fragment below as a hooks.json file");
+    eprintln!("(for example .dsh/hooks.json in your project) and mount the bridge in your");
+    eprintln!("Cordis config patch (~/.dsh/cordis.patch.yml, or a profile's cordis.patch.yml):");
+    eprintln!();
+    println!("{}", deepseek::HOOKS_SNIPPET);
+    eprintln!();
+    eprintln!("Cordis patch entry (configPath must be absolute):");
+    eprintln!();
+    eprintln!("  - insert:");
+    eprintln!("      - id: hooks-cc");
+    eprintln!("        name: '@deepseek-ai/dsh-hooks-claude-code'");
+    eprintln!("        config:");
+    eprintln!("          configPath: /absolute/path/to/hooks.json");
+    eprintln!("          projectDir: /absolute/path/to/project");
+    eprintln!();
+    eprintln!(
+        "DeepSeek's tool names are lowercase (bash, write, edit); portzilla's deepseek hook"
+    );
+    eprintln!("normalizes them, so the lowercase matchers above are correct.");
+    eprintln!();
+    eprintln!(
+        "The bridge reads its config once at process load: restart dsh after editing it."
+    );
+    eprintln!(
+        "Own-lease recognition works: claim with --session \"$DSH_SESSION_ID\" from inside a"
+    );
+    eprintln!("DeepSeek shell call.");
+    eprintln!();
+    eprintln!("portzilla must be on PATH as `portzilla`. Verify with: portzilla --version");
+}
+
+fn print_init_pi() {
+    eprintln!("portzilla's guard for Pi is an extension shim, because Pi extensions run");
+    eprintln!("in-process as TypeScript/JavaScript modules — Pi cannot run `portzilla` directly");
+    eprintln!("as a hook. Save the file below as:");
+    eprintln!();
+    eprintln!("  .pi/extensions/portzilla.ts            (project level, after project trust)");
+    eprintln!("  ~/.pi/agent/extensions/portzilla.ts    (user level)");
+    eprintln!();
+    eprintln!("Then restart Pi so the extension is loaded.");
+    eprintln!();
+    println!("{}", pi::PLUGIN_SNIPPET);
+    eprintln!();
+    eprintln!("portzilla must be on PATH as `portzilla` for the extension's guard checks to run.");
+    eprintln!("Verify with: portzilla --version");
+    eprintln!();
+    eprintln!("How it works:");
+    eprintln!("  - tool_call: intercepts bash/powershell calls, asks `portzilla hook pi` for a");
+    eprintln!("    verdict, and returns {{ block: true, reason }} on deny before anything runs.");
+    eprintln!(
+        "  - own-lease recognition works end to end: Pi exposes PI_SESSION_ID to its shell"
+    );
+    eprintln!("    commands, so claim with --session \"$PI_SESSION_ID\".");
+    eprintln!(
+        "  - warn verdicts (a kill by process name, which cannot be resolved to a lease) are"
+    );
+    eprintln!("    shown to the user; tool_call has no documented model-visible warn channel.");
+    eprintln!();
+    eprintln!(
+        "File-edit protection is not wired in this shim yet; agents can still use the MCP"
+    );
+    eprintln!("intent_* tools cooperatively.");
 }
 
 /// Resolves the default PID to attribute a claim to: the parent process

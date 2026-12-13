@@ -6,7 +6,7 @@ For a high-level overview and support matrix, see [`README.md`](../README.md#kil
 
 ## How it works
 
-The guard itself (`src/guard.rs`) is harness-agnostic: it takes a shell command string and the current lease list and returns a verdict, with no knowledge of Claude Code, Cursor, Gemini CLI, Codex CLI, Kimi CLI, OpenCode, Windsurf, or any other tool. Each harness gets a thin adapter over the same core (`src/claude_code.rs`, `src/cursor.rs`, `src/gemini.rs`, `src/codex.rs`, `src/kimi.rs`, `src/opencode.rs`, `src/windsurf.rs`) that only translates the harness's hook payload in and its response shape out — adding a new harness means writing another adapter like these, never touching the guard itself.
+The guard itself (`src/guard.rs`) is harness-agnostic: it takes a shell command string and the current lease list and returns a verdict, with no knowledge of Claude Code, Cursor, Gemini CLI, Codex CLI, Kimi CLI, OpenCode, Windsurf, or any other tool. Each harness gets a thin adapter over the same core (`src/claude_code.rs`, `src/cursor.rs`, `src/gemini.rs`, `src/codex.rs`, `src/kimi.rs`, `src/opencode.rs`, `src/windsurf.rs`, `src/deepseek.rs`, `src/pi.rs`) that only translates the harness's hook payload in and its response shape out — adding a new harness means writing another adapter like these, never touching the guard itself.
 
 ### Adapter boundary
 
@@ -89,6 +89,102 @@ $ portzilla init codex
 prints the exact `.codex/hooks.json` snippet to add (project-level `.codex/hooks.json` or user-level `~/.codex/hooks.json`), registering `portzilla hook codex` as a `PreToolUse` hook matched on `Bash`. Codex's hooks are [generally available](https://developers.openai.com/codex/hooks); project-level hooks are only loaded once the project's `.codex/` layer is trusted (Codex asks you to review/trust new hooks — see its `/hooks` command).
 
 Codex's own env-vars reference does not expose the session id to the shell commands the agent runs — only to the hook payload itself — so, same as Cursor and Gemini CLI, own-lease recognition isn't available yet. Deny reasons do reach the model (`permissionDecisionReason`), and `Warn` verdicts ride the `additionalContext` field Codex adds to the model's context.
+
+### DeepSeek Harness
+
+```console
+$ portzilla init deepseek
+```
+
+prints a Claude Code-style `hooks.json` fragment plus the Cordis patch entry that mounts DeepSeek's official `@deepseek-ai/dsh-hooks-claude-code` bridge on it. DeepSeek's payload and response are the Claude Code dialect; only the tool names are lowercase (`bash`, `write`, `edit`), and `portzilla hook deepseek` normalizes them before delegating to the shared Claude-dialect logic. DeepSeek exposes `DSH_SESSION_ID` to its shell commands, so own-lease recognition works. The harness is in developer preview and the bridge is experimental; the config is read once at startup.
+
+### Pi
+
+```console
+$ portzilla init pi
+```
+
+prints the full source of a Pi extension shim to save as `.pi/extensions/portzilla.ts` (project, after project trust) or `~/.pi/agent/extensions/portzilla.ts` (user). Pi extensions run in-process, so the shim subscribes to `tool_call`, shells out to `portzilla hook pi`, and returns `{ block: true, reason }` on a deny. Pi exposes `PI_SESSION_ID` to its shell commands, so own-lease recognition works. A warn is surfaced to the user only: `tool_call` has no documented non-blocking model-visible channel. File-edit protection is not wired in this shim yet; use the MCP `intent_*` tools for that.
+
+### Crush
+
+```console
+$ portzilla init crush
+```
+
+prints the `crush.json` (or `crushrc`) fragment that registers `portzilla hook crush` as a `PreToolUse` hook on `^bash$`. Crush's hooks are explicitly Claude Code-compatible (same payload names, output forms, and exit codes), so the adapter only normalizes Crush's lowercase tool names. Hooks are preliminary in Crush. Own-lease recognition is not available: the shell tool does not document the session id in its environment.
+
+### GitHub Copilot CLI
+
+```console
+$ portzilla init copilot
+```
+
+prints a `hooks.json` fragment for `.github/hooks/` (repository) or `~/.copilot/hooks/` (user) registering `portzilla hook copilot` on `preToolUse`. Both payload dialects are accepted (camelCase `preToolUse` and VS Code-compatible `PreToolUse`, the latter using Claude tool names). Copilot CLI treats a hook crash or non-zero exit as a **deny** even when the JSON says allow, so the adapter always exits 0 and renders an explicit decision; fail-open is preserved by default, fail-closed under `PORTZILLA_FAIL_CLOSED=1`.
+
+### Goose
+
+```console
+$ portzilla init goose
+```
+
+prints the two files for a goose hook plugin: `plugin.json` and `hooks/hooks.json`, to place under `~/.agents/plugins/portzilla/` (user) or `.agents/plugins/portzilla/` (project). The rule matches `^shell$` and runs `portzilla hook goose`; exit 2 with stderr blocks the call. `on_failure` defaults to `allow`, matching Portzilla's fail-open default. Own-lease recognition works: Goose exposes `AGENT_SESSION_ID` to the shell commands of its Developer extension.
+
+### Junie (JetBrains CLI)
+
+```console
+$ portzilla init junie
+```
+
+prints the `~/.junie/config.json` fragment registering `portzilla hook junie` on `PreToolUse` for `Bash|powershell`. A deny is rendered as Junie's decision JSON (`decision: "deny"` + `reason`, which the model receives), and a warn rides `additionalContext`, which Junie adds to the model context. The adapter always exits 0. Project-local hooks are ignored by default; pass them with `--config-location` if you want them. Own-lease recognition is not available: the shell environment is not documented to carry the session id.
+
+### Factory Droid
+
+```console
+$ portzilla init factory
+```
+
+prints the `hooks.json` fragment (`.factory/` project, `~/.factory/` user) registering `portzilla hook factory` on the `Execute` shell tool. The payload and response are Claude Code-shaped; the adapter only normalizes Droid's tool names. Own-lease recognition is not available.
+
+### Augment Code
+
+```console
+$ portzilla init augment
+```
+
+prints the `settings.json` fragment (`~/.augment/` or `.augment/` in the workspace) registering `portzilla hook augment` on `bash`. Augment's payload carries `conversation_id` instead of `session_id`; the adapter renames it and normalizes the lowercase tool names before sharing the Claude-dialect logic. Own-lease recognition is not claimed: the conversation id is documented for the hook environment, not for the agent's shell commands.
+
+### Kiro
+
+```console
+$ portzilla init kiro
+```
+
+prints a `.kiro/hooks/portzilla.json` hook file (global `~/.kiro/hooks/` in CLI V3) with `trigger: "PreToolUse"`, the `shell` category matcher and a command action running `portzilla hook kiro`. Kiro passes the session context as JSON on stdin and exit 2 blocks the tool call. Own-lease recognition is not available: no variable exposing the session id to the agent's shell commands is documented.
+
+### Kilo Code
+
+```console
+$ portzilla init kilo
+```
+
+prints the full source of a Kilo plugin shim to save as `.kilo/plugin/portzilla.ts` (project) or `~/.config/kilo/plugin/portzilla.ts` (user). Kilo's plugin API is the OpenCode plugin API: `tool.execute.before` can mutate arguments or throw to block, `tool.execute.after` can rewrite the result, and `shell.env` injects environment variables. The shim shells out to `portzilla hook kilo`; a deny throws with the reason, and a warn is appended to the tool result. Own-lease recognition works when claims use the `sessionID` the shim forwards.
+
+### Amp
+
+```console
+$ portzilla init amp
+```
+
+prints the full source of an Amp plugin shim to save as `.amp/plugins/portzilla.ts` (project) or `~/.config/amp/plugins/portzilla.ts` (system), then reload the configuration. The plugin subscribes to `tool.call`, reads the shell command through `amp.helpers.shellCommandFromToolCall`, shells out to `portzilla hook amp`, and returns `{ action: "reject-and-continue", message }` on deny. Own-lease recognition is not automatic: the thread id is available to the plugin but not to the shell commands, so claims cannot be tagged from the shell environment.
+
+### Cline
+
+```console
+$ portzilla init cline
+```
+
+prints the full source of a Cline `AgentPlugin` shim. Save it and register it through `pluginPaths` in the session config (or install it with the Cline CLI). The plugin's `beforeTool` hook shells out to `portzilla hook cline` and returns `{ skip: true, reason }` on deny; a warn becomes `appendContext`. Cline budgets each plugin hook at 3 seconds, so the shim's subprocess timeout is 2.5 seconds. Own-lease recognition is not automatic: the session id is available to the plugin but not to the agent's shell commands.
 
 ### Kimi Code CLI
 

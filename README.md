@@ -238,9 +238,21 @@ Recognizes `kill <pid>`, `pkill`/`killall`, `lsof -ti:<port> | xargs kill`, `fus
 | **Kimi Code CLI** | `PreToolUse` on `Bash` — `portzilla hook kimi` | Yes (stderr on exit 2) | Yes (`$KIMI_CODE_SESSION_ID`, assumed to match the hook id) |
 | **OpenCode** | Plugin shim, V2 API — `portzilla init opencode` | Yes (Deny) | No (V2 gives no session id to shell commands) |
 | **Windsurf** | `pre_run_command` — `portzilla hook windsurf` | Yes (stderr) | No |
+| **DeepSeek Harness** | `PreToolUse` via the Claude Code bridge — `portzilla hook deepseek` | Yes (`permissionDecisionReason`) | **Yes** (`$DSH_SESSION_ID`) |
+| **Pi** | Extension shim, `tool_call` — `portzilla init pi` | Yes (block reason) | **Yes** (`$PI_SESSION_ID`) |
+| **Crush** | `PreToolUse` (Claude-compatible) — `portzilla hook crush` | Yes (`permissionDecisionReason`) | No |
+| **GitHub Copilot CLI** | `preToolUse` — `portzilla hook copilot` | Yes (`permissionDecisionReason`) | No |
+| **Goose** | `PreToolUse` (Open Plugins) — `portzilla hook goose` | Yes (exit 2 stderr) | **Yes** (`$AGENT_SESSION_ID`) |
+| **Junie** (JetBrains CLI) | `PreToolUse` — `portzilla hook junie` | Yes (`reason`, warn via `additionalContext`) | No |
+| **Factory Droid** | `PreToolUse` on `Execute` — `portzilla hook factory` | Yes (`permissionDecisionReason`) | No |
+| **Augment Code** | `PreToolUse` on `bash` — `portzilla hook augment` | Yes (`permissionDecisionReason`) | No |
+| **Kiro** | `PreToolUse` on `shell` — `portzilla hook kiro` | Yes (exit 2 stderr) | No |
+| **Kilo Code** | Plugin shim, `tool.execute.before` — `portzilla init kilo` | Yes (throw) | Yes (`sessionID` from the plugin payload) |
+| **Amp** (Sourcegraph) | Plugin shim, `tool.call` — `portzilla init amp` | Yes (`reject-and-continue` message) | No (thread id only in the plugin) |
+| **Cline** | Plugin shim, `beforeTool` — `portzilla init cline` | Yes (`skip` reason) | No (session id only in the plugin) |
 | **Anything else** | `portzilla guard -- <cmd>` | N/A (exit 2) | **Yes** (`--session` / `$PORTZILLA_SESSION`) |
 
-Setup: `portzilla init <harness>` prints the snippet to add — never writes files for you. The snippet goes to stdout and the instructions to stderr, so a redirect such as `portzilla init opencode > .opencode/plugin/portzilla.js` saves exactly the file. Guard fails open by default; `PORTZILLA_FAIL_CLOSED=1` opts into fail-closed.
+Setup: `portzilla init <harness>` prints the snippet to add — never writes files for you. The snippet goes to stdout and the instructions to stderr, so a redirect such as `portzilla init opencode > .opencode/plugins/portzilla.js` saves exactly the file. Guard fails open by default; `PORTZILLA_FAIL_CLOSED=1` opts into fail-closed.
 
 Full harness setup, `sh -c` unwrapping rules, and fail-open/closed semantics → **[docs/GUARD.md](docs/GUARD.md)**.
 
