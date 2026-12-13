@@ -2212,6 +2212,165 @@ fn init_qwen_prints_the_settings_snippet() {
         .stderr(predicate::str::contains(".qwen/settings.json"));
 }
 
+// ---- crush ----
+
+fn crush_input(command: &str, session: &str) -> String {
+    serde_json::json!({
+        "session_id": session,
+        "cwd": "/tmp",
+        "hook_event_name": "PreToolUse",
+        "tool_name": "bash",
+        "tool_input": { "command": command },
+        "tool_use_id": "call_01"
+    })
+    .to_string()
+}
+
+#[test]
+fn hook_crush_denies_kill_of_a_foreign_session_live_lease() {
+    let _ports = lock_test_ports();
+    let dir = tempfile::tempdir().unwrap();
+    let own_pid = std::process::id();
+    let port = claim_live_lease(dir.path(), own_pid, Some("other-session"));
+
+    cmd(dir.path())
+        .args(["hook", "crush"])
+        .write_stdin(crush_input(&format!("kill {own_pid}"), "my-session"))
+        .assert()
+        .success()
+        .stdout(predicate::str::contains(r#""permissionDecision":"deny""#))
+        .stdout(predicate::str::contains(port.to_string()));
+}
+
+#[test]
+fn init_crush_prints_the_config_snippet() {
+    let dir = tempfile::tempdir().unwrap();
+    cmd(dir.path())
+        .args(["init", "crush"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("portzilla hook crush"))
+        .stdout(predicate::str::contains(r#""matcher": "^bash$""#))
+        .stderr(predicate::str::contains("crush.json"));
+}
+
+// ---- copilot ----
+
+fn copilot_input(command: &str, session: &str) -> String {
+    serde_json::json!({
+        "hook_event_name": "PreToolUse",
+        "session_id": session,
+        "cwd": "/tmp",
+        "tool_name": "Bash",
+        "tool_input": { "command": command }
+    })
+    .to_string()
+}
+
+#[test]
+fn hook_copilot_denies_kill_of_a_foreign_session_live_lease() {
+    let _ports = lock_test_ports();
+    let dir = tempfile::tempdir().unwrap();
+    let own_pid = std::process::id();
+    let port = claim_live_lease(dir.path(), own_pid, Some("other-session"));
+
+    cmd(dir.path())
+        .args(["hook", "copilot"])
+        .write_stdin(copilot_input(&format!("kill {own_pid}"), "my-session"))
+        .assert()
+        .success()
+        .stdout(predicate::str::contains(r#""permissionDecision":"deny""#))
+        .stdout(predicate::str::contains(port.to_string()));
+}
+
+#[test]
+fn hook_copilot_camel_case_payload_is_accepted() {
+    let dir = tempfile::tempdir().unwrap();
+    let payload = serde_json::json!({
+        "sessionId": "abc123",
+        "cwd": "/tmp",
+        "toolName": "bash",
+        "toolArgs": { "command": "kill 999999" }
+    })
+    .to_string();
+
+    cmd(dir.path())
+        .args(["hook", "copilot"])
+        .write_stdin(payload)
+        .assert()
+        .success()
+        .stdout(predicate::str::contains(r#""permissionDecision":"allow""#));
+}
+
+#[test]
+fn init_copilot_prints_the_hooks_snippet() {
+    let dir = tempfile::tempdir().unwrap();
+    cmd(dir.path())
+        .args(["init", "copilot"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("portzilla hook copilot"))
+        .stdout(predicate::str::contains(r#""PreToolUse""#))
+        .stderr(predicate::str::contains(".copilot/hooks"));
+}
+
+// ---- goose ----
+
+fn goose_input(command: &str, session: &str) -> String {
+    serde_json::json!({
+        "event": "PreToolUse",
+        "session_id": session,
+        "matcher_context": "shell",
+        "tool_name": "shell",
+        "tool_input": { "command": command },
+        "working_dir": "/tmp",
+        "tool_call_id": "call_01"
+    })
+    .to_string()
+}
+
+#[test]
+fn hook_goose_denies_kill_of_a_foreign_session_live_lease() {
+    let _ports = lock_test_ports();
+    let dir = tempfile::tempdir().unwrap();
+    let own_pid = std::process::id();
+    let port = claim_live_lease(dir.path(), own_pid, Some("other-session"));
+
+    cmd(dir.path())
+        .args(["hook", "goose"])
+        .write_stdin(goose_input(&format!("kill {own_pid}"), "my-session"))
+        .assert()
+        .code(2)
+        .stdout(predicate::str::is_empty())
+        .stderr(
+            predicate::str::contains(port.to_string()).and(predicate::str::contains("dev-server")),
+        );
+}
+
+#[test]
+fn hook_goose_allows_kill_of_an_unleased_pid() {
+    let dir = tempfile::tempdir().unwrap();
+    cmd(dir.path())
+        .args(["hook", "goose"])
+        .write_stdin(goose_input("kill 999999", "abc123"))
+        .assert()
+        .success()
+        .stdout(predicate::str::is_empty());
+}
+
+#[test]
+fn init_goose_prints_the_plugin_files() {
+    let dir = tempfile::tempdir().unwrap();
+    cmd(dir.path())
+        .args(["init", "goose"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("portzilla hook goose"))
+        .stdout(predicate::str::contains(r#""matcher": "^shell$""#))
+        .stdout(predicate::str::contains(r#""name": "portzilla""#))
+        .stderr(predicate::str::contains(".agents/plugins"));
+}
+
 // ---- guard ----
 //
 // These tests spawn the real binary with `guard -- <fake script>` instead of

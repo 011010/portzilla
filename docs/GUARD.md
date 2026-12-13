@@ -106,6 +106,30 @@ $ portzilla init pi
 
 prints the full source of a Pi extension shim to save as `.pi/extensions/portzilla.ts` (project, after project trust) or `~/.pi/agent/extensions/portzilla.ts` (user). Pi extensions run in-process, so the shim subscribes to `tool_call`, shells out to `portzilla hook pi`, and returns `{ block: true, reason }` on a deny. Pi exposes `PI_SESSION_ID` to its shell commands, so own-lease recognition works. A warn is surfaced to the user only: `tool_call` has no documented non-blocking model-visible channel. File-edit protection is not wired in this shim yet; use the MCP `intent_*` tools for that.
 
+### Crush
+
+```console
+$ portzilla init crush
+```
+
+prints the `crush.json` (or `crushrc`) fragment that registers `portzilla hook crush` as a `PreToolUse` hook on `^bash$`. Crush's hooks are explicitly Claude Code-compatible (same payload names, output forms, and exit codes), so the adapter only normalizes Crush's lowercase tool names. Hooks are preliminary in Crush. Own-lease recognition is not available: the shell tool does not document the session id in its environment.
+
+### GitHub Copilot CLI
+
+```console
+$ portzilla init copilot
+```
+
+prints a `hooks.json` fragment for `.github/hooks/` (repository) or `~/.copilot/hooks/` (user) registering `portzilla hook copilot` on `preToolUse`. Both payload dialects are accepted (camelCase `preToolUse` and VS Code-compatible `PreToolUse`, the latter using Claude tool names). Copilot CLI treats a hook crash or non-zero exit as a **deny** even when the JSON says allow, so the adapter always exits 0 and renders an explicit decision; fail-open is preserved by default, fail-closed under `PORTZILLA_FAIL_CLOSED=1`.
+
+### Goose
+
+```console
+$ portzilla init goose
+```
+
+prints the two files for a goose hook plugin: `plugin.json` and `hooks/hooks.json`, to place under `~/.agents/plugins/portzilla/` (user) or `.agents/plugins/portzilla/` (project). The rule matches `^shell$` and runs `portzilla hook goose`; exit 2 with stderr blocks the call. `on_failure` defaults to `allow`, matching Portzilla's fail-open default. Own-lease recognition works: Goose exposes `AGENT_SESSION_ID` to the shell commands of its Developer extension.
+
 ### Kimi Code CLI
 
 ```console
