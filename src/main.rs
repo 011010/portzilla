@@ -2,6 +2,7 @@ mod amp;
 mod audit;
 mod augment;
 mod claude_code;
+mod cline;
 mod codex;
 mod copilot;
 mod crush;
@@ -535,6 +536,12 @@ enum HookHarness {
     /// stdout. Always exits 0; the verdict is the JSON.
     #[command(name = "amp")]
     Amp,
+    /// Run the binary side of Cline's kill-guard: called by the Cline plugin
+    /// shim (printed by `portzilla init cline`), reads the shim's
+    /// verdict-request JSON from stdin, and writes the verdict JSON to
+    /// stdout. Always exits 0; the verdict is the JSON.
+    #[command(name = "cline")]
+    Cline,
 }
 
 #[derive(Subcommand)]
@@ -601,6 +608,9 @@ enum InitHarness {
     /// Print the full source of the Amp plugin shim and where to save it.
     #[command(name = "amp")]
     Amp,
+    /// Print the full source of the Cline plugin shim and how to register it.
+    #[command(name = "cline")]
+    Cline,
     /// Print the `portzilla` agent skill (`SKILL.md`) for running dev
     /// servers under `portzilla run`: stdout is the skill file verbatim.
     Skill,
@@ -752,6 +762,7 @@ fn run() -> Result<(), RunError> {
             InitHarness::Kiro => print_init_kiro(),
             InitHarness::Kilo => print_init_kilo(),
             InitHarness::Amp => print_init_amp(),
+            InitHarness::Cline => print_init_cline(),
             InitHarness::Skill => print_init_skill(),
             InitHarness::Windsurf => print_init_windsurf(),
         },
@@ -780,6 +791,7 @@ fn run() -> Result<(), RunError> {
             HookHarness::Kiro => run_hook_kiro(),
             HookHarness::Kilo => run_hook_kilo(),
             HookHarness::Amp => run_hook_amp(),
+            HookHarness::Cline => run_hook_cline(),
         },
 
         // `guard` either execs the given command (never returns on unix
@@ -2376,6 +2388,74 @@ fn run_hook_amp() {
     }
 }
 
+/// Runs the binary side of Cline's kill-guard, called by the Cline plugin
+/// shim. Same failure boundary as [`run_hook_pi`].
+fn run_hook_cline() {
+    let fail_closed = fail_closed_mode();
+    let raw_input = match read_hook_stdin(HOOK_STDIN_LIMIT) {
+        Ok(input) => input,
+        Err(cause) => {
+            if fail_closed {
+                println!(
+                    "{}",
+                    cline::fail_closed_response(&fail_closed_reason(&cause))
+                );
+                return;
+            }
+            eprintln!("portzilla hook cline: {cause}, failing open (allow)");
+            println!(r#"{{"action":"allow"}}"#);
+            return;
+        }
+    };
+
+    let leases = match Store::open(None).and_then(|store| store.list()) {
+        Ok(leases) => leases,
+        Err(err) => {
+            if fail_closed {
+                println!(
+                    "{}",
+                    cline::fail_closed_response(&fail_closed_reason(&format!("{err:#}")))
+                );
+                return;
+            }
+            eprintln!(
+                "portzilla hook cline: failed to read the lease store, failing open (allow): {err:#}"
+            );
+            Vec::new()
+        }
+    };
+
+    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        cline::handle_with_policy(&raw_input, &leases, &SystemPidChecker, fail_closed)
+    }));
+
+    match result {
+        Ok(outcome) => {
+            persist_hook_evidence(outcome.audit, audit::AuditHarness::Cline);
+            println!("{}", outcome.stdout_json);
+            if let Some(note) = outcome.stderr_note {
+                eprintln!("{note}");
+            }
+        }
+        Err(_) => {
+            if fail_closed {
+                println!(
+                    "{}",
+                    cline::fail_closed_response(&fail_closed_reason(
+                        "internal error while evaluating the command",
+                    ))
+                );
+                return;
+            }
+            eprintln!(
+                "portzilla hook cline: internal error while evaluating the command, failing open \
+                 (allow)"
+            );
+            println!(r#"{{"action":"allow"}}"#);
+        }
+    }
+}
+
 /// Runs the Cursor `beforeShellExecution` hook. Same fail-open boundary as
 /// [`run_hook_claude_code`], adapted to Cursor's shape: it always prints an
 /// explicit JSON response (Cursor's own reference examples never rely on
@@ -3498,6 +3578,21 @@ fn print_init_amp() {
     println!("{}", amp::PLUGIN_SNIPPET);
     eprintln!();
     eprintln!("portzilla must be on PATH as `portzilla`. Verify with: portzilla --version");
+}
+
+fn print_init_cline() {
+    eprintln!("portzilla's guard for Cline is a plugin shim (an AgentPlugin from @cline/sdk).");
+    eprintln!("Save the file below, for example as .cline/plugins/portzilla.ts, and register it");
+    eprintln!("through `pluginPaths` in the session config:");
+    eprintln!();
+    eprintln!("  config: {{ pluginPaths: [\"/absolute/path/to/portzilla.ts\"] }}");
+    eprintln!();
+    println!("{}", cline::PLUGIN_SNIPPET);
+    eprintln!();
+    eprintln!("portzilla must be on PATH as `portzilla`. Verify with: portzilla --version");
+    eprintln!();
+    eprintln!("Cline budgets each plugin hook at 3 seconds, so the shim's subprocess budget is");
+    eprintln!("2.5 s.");
 }
 
 fn print_init_windsurf() {

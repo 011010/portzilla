@@ -178,6 +178,14 @@ $ portzilla init amp
 
 prints the full source of an Amp plugin shim to save as `.amp/plugins/portzilla.ts` (project) or `~/.config/amp/plugins/portzilla.ts` (system), then reload the configuration. The plugin subscribes to `tool.call`, reads the shell command through `amp.helpers.shellCommandFromToolCall`, shells out to `portzilla hook amp`, and returns `{ action: "reject-and-continue", message }` on deny. Own-lease recognition is not automatic: the thread id is available to the plugin but not to the shell commands, so claims cannot be tagged from the shell environment.
 
+### Cline
+
+```console
+$ portzilla init cline
+```
+
+prints the full source of a Cline `AgentPlugin` shim. Save it and register it through `pluginPaths` in the session config (or install it with the Cline CLI). The plugin's `beforeTool` hook shells out to `portzilla hook cline` and returns `{ skip: true, reason }` on deny; a warn becomes `appendContext`. Cline budgets each plugin hook at 3 seconds, so the shim's subprocess timeout is 2.5 seconds. Own-lease recognition is not automatic: the session id is available to the plugin but not to the agent's shell commands.
+
 ### Kimi Code CLI
 
 ```console
