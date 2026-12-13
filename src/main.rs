@@ -422,7 +422,7 @@ enum HookHarness {
     /// `PORTZILLA_FAIL_CLOSED=1` enables fail-closed behavior using Codex's
     /// hook contract.
     Codex,
-    /// Run as a Kimi CLI `PreToolUse` hook (scoped to the `Shell` tool):
+    /// Run as a Kimi Code CLI `PreToolUse` hook (scoped to the `Bash` tool):
     /// reads the hook payload JSON from stdin, evaluates the command
     /// against the lease registry, and signals the verdict through Kimi's
     /// exit-code contract (exit 2 + stderr blocks, exit 0 allows). By default,
@@ -464,7 +464,7 @@ enum InitHarness {
     /// as a Codex CLI `PreToolUse` hook on the `Bash` tool.
     Codex,
     /// Print the config.toml snippet that registers portzilla's kill-guard
-    /// as a Kimi CLI `PreToolUse` hook on the `Shell` tool.
+    /// as a Kimi Code CLI `PreToolUse` hook on the `Bash` tool.
     Kimi,
     /// Print the hooks.json snippet that registers portzilla's kill-guard
     /// as a Windsurf (Cascade) `pre_run_command` hook (in `.windsurf/`).
@@ -2202,8 +2202,8 @@ fn print_init_opencode() {
     eprintln!("in-process as JavaScript/TypeScript plugin modules — it cannot run `portzilla`");
     eprintln!("directly as the hook the way Claude Code/Codex/Kimi can. Save the file below as:");
     eprintln!();
-    eprintln!("  .opencode/plugin/portzilla.js        (project level)");
-    eprintln!("  ~/.config/opencode/plugin/portzilla.js   (user level)");
+    eprintln!("  .opencode/plugins/portzilla.js        (project level)");
+    eprintln!("  ~/.config/opencode/plugins/portzilla.js   (user level)");
     eprintln!();
     eprintln!(
         "Then QUIT AND RESTART opencode — plugins are loaded once at startup, not hot-reloaded."
@@ -2274,8 +2274,8 @@ fn print_init_codex() {
 }
 
 fn print_init_kimi() {
-    eprintln!("Add the following to your Kimi CLI config (~/.kimi/config.toml) to register");
-    eprintln!("portzilla's kill-guard as a PreToolUse hook scoped to the Shell tool:");
+    eprintln!("Add the following to your Kimi Code CLI config (~/.kimi-code/config.toml) to");
+    eprintln!("register portzilla's kill-guard as a PreToolUse hook scoped to the Bash tool:");
     eprintln!();
     println!("{}", kimi::CONFIG_SNIPPET);
     eprintln!();
@@ -2283,28 +2283,22 @@ fn print_init_kimi() {
     eprintln!("instead of overwriting the file. `timeout` is Kimi's hook timeout in seconds");
     eprintln!("(default 30); portzilla's own stdin cap is 1 MiB.");
     eprintln!();
-    eprintln!("Note: only user-level registration (~/.kimi/config.toml) is verified; Kimi's");
-    eprintln!("project-level hook configuration is not positively documented, so this snippet");
-    eprintln!("targets the user-level file.");
+    eprintln!("Note: only user-level registration (~/.kimi-code/config.toml) is supported; Kimi");
+    eprintln!("documents no project-level hook file, so this snippet targets the user-level one.");
+    eprintln!("Legacy data under ~/.kimi/ is migrated with `kimi migrate`.");
     eprintln!();
     eprintln!("portzilla must be on PATH as `portzilla` for the hook command above to run.");
     eprintln!("Verify with: portzilla --version");
     eprintln!();
     eprintln!(
-        "Note: Kimi CLI does not currently expose the session id to the shell commands it runs,"
+        "Note: Kimi Code CLI exposes KIMI_CODE_SESSION_ID to the commands its Bash tool runs, so"
     );
     eprintln!(
-        "only to the hook payload itself, so claims made from a Kimi session cannot be tagged"
+        "claim with --session \"$KIMI_CODE_SESSION_ID\" to have this hook recognize the lease as"
     );
-    eprintln!(
-        "with a matching --session. This hook still protects against killing another session's"
-    );
-    eprintln!("live process; it just can't yet recognize a lease as your own.");
+    eprintln!("your own. Foreign-lease protection works even without that.");
     eprintln!();
-    eprintln!(
-        "Note: Kimi CLI's hooks system is Beta, and Kimi CLI is transitioning to Kimi Code CLI"
-    );
-    eprintln!("as its successor project — re-verify this integration when adopting the successor.");
+    eprintln!("Note: Kimi's hooks system is documented as Beta; re-verify when updating.");
 }
 
 fn print_init_windsurf() {

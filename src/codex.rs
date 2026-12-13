@@ -28,15 +28,12 @@
 //! foreign-lease protection only, no own-lease recognition. See the
 //! README's Kill guard section.
 //!
-//! # Coverage gap: `exec_command`
+//! # `exec_command` coverage
 //!
 //! The hooks reference documents that "Unified exec (`exec_command`)" calls
-//! are also observable by `PreToolUse`/`PostToolUse` hooks, but does not
-//! document which matcher string or `tool_input` shape those calls carry
-//! (only "`Bash` and `apply_patch` use `tool_input.command`"). This adapter
-//! therefore scopes itself to the verified `Bash` tool name only; whether
-//! `exec_command` kills reach this hook (and with what payload shape) is an
-//! open verification item, documented rather than assumed.
+//! are observable by `PreToolUse`/`PostToolUse` hooks and match as `Bash`,
+//! carrying `tool_input.command` like the `Bash` tool. The adapter's
+//! `Bash` scoping therefore covers them too.
 //!
 //! # Fail-open, concretely
 //!
@@ -228,8 +225,8 @@ pub fn handle_with_policy(
         // Not a Bash call — nothing for the kill-guard to check. Silent,
         // since this is the overwhelmingly common case (every non-Bash
         // tool use fires this hook too, if the matcher isn't scoped) and
-        // not worth a diagnostic line. See the module doc for the
-        // documented `exec_command` coverage gap.
+        // not worth a diagnostic line. `exec_command` calls match as
+        // `Bash` too, so they take the guarded path above.
         return HookOutcome::allow_silent();
     }
 

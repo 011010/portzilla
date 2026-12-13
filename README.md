@@ -232,10 +232,10 @@ Recognizes `kill <pid>`, `pkill`/`killall`, `lsof -ti:<port> | xargs kill`, `fus
 | Harness | Hook | Deny reaches model? | Own-lease? |
 |---------|------|---------------------|------------|
 | **Claude Code** | `PreToolUse` + `PostToolUse` — `portzilla hook claude-code` | Yes (`permissionDecisionReason`; clean-merge context via `PostToolUse`) | **Yes** (`$CLAUDE_CODE_SESSION_ID`) |
-| **Cursor** | `beforeShellExecution` — `portzilla hook cursor` | Likely (`agent_message`) | No |
+| **Cursor** (now Grok Build) | `beforeShellExecution` — `portzilla hook cursor` | Likely (`agent_message`) | No |
 | **Gemini CLI** | `BeforeTool` — `portzilla hook gemini` | Yes (Deny), no Warn channel | No |
 | **Codex CLI** | `PreToolUse` — `portzilla hook codex` | Yes (Deny + Warn via `additionalContext`) | No |
-| **Kimi CLI** | `PreToolUse` — `portzilla hook kimi` | Yes (stderr on exit 2) | No |
+| **Kimi Code CLI** | `PreToolUse` on `Bash` — `portzilla hook kimi` | Yes (stderr on exit 2) | Yes (`$KIMI_CODE_SESSION_ID`, assumed to match the hook id) |
 | **OpenCode** | Plugin shim, V2 API — `portzilla init opencode` | Yes (Deny) | No (V2 gives no session id to shell commands) |
 | **Windsurf** | `pre_run_command` — `portzilla hook windsurf` | Yes (stderr) | No |
 | **Anything else** | `portzilla guard -- <cmd>` | N/A (exit 2) | **Yes** (`--session` / `$PORTZILLA_SESSION`) |

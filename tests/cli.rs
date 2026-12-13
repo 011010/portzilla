@@ -1513,7 +1513,7 @@ fn kimi_pretooluse_shell_json(command: &str, session_id: &str) -> String {
         "session_id": session_id,
         "cwd": "/tmp",
         "hook_event_name": "PreToolUse",
-        "tool_name": "Shell",
+        "tool_name": "Bash",
         "tool_input": { "command": command },
         "tool_call_id": "call_01"
     })
@@ -1629,7 +1629,7 @@ fn init_kimi_prints_the_config_snippet() {
         .success()
         .stdout(predicate::str::contains("[[hooks]]"))
         .stdout(predicate::str::contains(r#"event = "PreToolUse""#))
-        .stdout(predicate::str::contains(r#"matcher = "Shell""#))
+        .stdout(predicate::str::contains(r#"matcher = "Bash""#))
         .stdout(predicate::str::contains("portzilla hook kimi"));
 }
 

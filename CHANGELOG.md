@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- Updated the Kimi adapter for Kimi Code CLI: the shell tool is now `Bash`, the config lives at `~/.kimi-code/config.toml`, and own-lease recognition is possible via `KIMI_CODE_SESSION_ID`.
+- Updated the OpenCode setup for the documented `plugins/` directory and the `ctx.location.directory` plugin context.
+- Documented that Codex's unified `exec_command` calls match the `Bash` hook, so they are covered.
+- Updated the Cursor documentation naming after the product became Grok Build (the hook contract is unchanged).
+
 ## 0.6.1
 
 - Added the project site at <https://011010.github.io/portzilla/> and pointed the `homepage` field of both packages at it.

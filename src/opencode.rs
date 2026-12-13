@@ -48,11 +48,11 @@
 //!
 //! `tool.execute.before` carries OpenCode's `sessionID` and the shim forwards
 //! it, so a lease claimed with `--session <that id>` is recognized as the
-//! caller's own. OpenCode's V1 `shell.env` hook — which let the old shim
-//! inject `PORTZILLA_SESSION` into every shell subprocess — does not exist in
-//! the V2 plugin API, so nothing here can hand the session id to the agent's
-//! environment; a claim is only recognized as own when its session id matches
-//! the id OpenCode reports for the call.
+//! caller's own. V2's `shell.create.before` hook can modify the shell
+//! environment, but its event carries no session id, so nothing here can hand
+//! the session id to the agent's shell subprocesses; a claim is only
+//! recognized as own when its session id matches the id OpenCode reports for
+//! the call.
 //!
 //! # Warnings are non-blocking
 //!
@@ -458,8 +458,8 @@ fn intent_ttl_secs() -> u64 {
 }
 
 /// The full source of the OpenCode plugin shim, printed by `portzilla init
-/// opencode`. Save it as `.opencode/plugin/portzilla.js` (project) or
-/// `~/.config/opencode/plugin/portzilla.js` (user) — OpenCode
+/// opencode`. Save it as `.opencode/plugins/portzilla.js` (project) or
+/// `~/.config/opencode/plugins/portzilla.js` (user) — OpenCode
 /// auto-discovers `*.js`/`*.ts` files in those directories. The plugin uses
 /// the V2 shape (a default export with `id` + `setup`), registers
 /// `tool.execute.before` and `tool.execute.after`, and enforces its own
@@ -467,8 +467,8 @@ fn intent_ttl_secs() -> u64 {
 /// to plugin hooks.
 pub const PLUGIN_SNIPPET: &str = r#"// portzilla guard for OpenCode 2.x.
 //
-// Save as .opencode/plugin/portzilla.js (project) or
-// ~/.config/opencode/plugin/portzilla.js (user) — OpenCode auto-discovers
+// Save as .opencode/plugins/portzilla.js (project) or
+// ~/.config/opencode/plugins/portzilla.js (user) — OpenCode auto-discovers
 // *.js/*.ts files in those directories. Requires `portzilla` on PATH.
 // Quit and restart OpenCode after saving; plugins load once at startup.
 //
@@ -502,9 +502,9 @@ pub const PLUGIN_SNIPPET: &str = r#"// portzilla guard for OpenCode 2.x.
 // `setup(ctx)` context, while OpenCode runs plugins in Bun. Only
 // askPortzilla would need to change if that moves.
 //
-// A `shell.create.before` hook is deliberately NOT registered: it carries no
-// session id, so a shell command cannot be attributed to a session, and V2
-// has no `shell.env` equivalent to inject one. File intents and the lease
+// A `shell.create.before` hook is deliberately NOT registered: it can modify
+// the shell environment but carries no session id, so a shell command cannot
+// be attributed to a session through it. File intents and the lease
 // kill-guard both work from `execute.before` alone.
 export default {
   id: "portzilla",
@@ -562,7 +562,7 @@ export default {
         const verdict = await askPortzilla({
           session_id: event.sessionID ?? null,
           file: file,
-          cwd: ctx.directory ?? null,
+          cwd: ctx.location?.directory ?? ctx.directory ?? null,
           // The pending edit lets portzilla tell a real conflict apart from
           // a change that merges cleanly with the holder's version.
           edit:
@@ -1369,7 +1369,7 @@ mod tests {
         assert!(PLUGIN_SNIPPET.contains(r#"event.tool === "shell""#));
         assert!(PLUGIN_SNIPPET.contains("event.input?.path"));
         assert!(PLUGIN_SNIPPET.contains("file: file"));
-        assert!(PLUGIN_SNIPPET.contains("cwd: ctx.directory"));
+        assert!(PLUGIN_SNIPPET.contains("ctx.location?.directory ?? ctx.directory"));
         assert!(PLUGIN_SNIPPET.contains("portzilla hook opencode"));
         assert!(PLUGIN_SNIPPET.contains("Bun.spawn"));
         assert!(PLUGIN_SNIPPET.contains("CHECK_TIMEOUT_MS"));

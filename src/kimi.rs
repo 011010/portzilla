@@ -1,16 +1,19 @@
-//! Kimi CLI adapter for the kill-guard.
+//! Kimi Code CLI adapter for the kill-guard.
 //!
-//! Owns parsing of Kimi CLI's `PreToolUse` hook payload and rendering of the
-//! resulting [`crate::guard::Verdict`] into Kimi's exit-code/stream contract.
-//! `hook_common::evaluate` delegates normalized command evaluation to the
-//! harness-agnostic guard core; payload parsing and wire rendering stay local
-//! to this adapter. Thin by design — see `src/guard.rs`'s module doc for why.
+//! Owns parsing of Kimi Code CLI's `PreToolUse` hook payload and rendering of
+//! the resulting [`crate::guard::Verdict`] into Kimi's exit-code/stream
+//! contract. `hook_common::evaluate` delegates normalized command evaluation
+//! to the harness-agnostic guard core; payload parsing and wire rendering stay
+//! local to this adapter. Thin by design — see `src/guard.rs`'s module doc for
+//! why.
 //!
-//! Schema verified against the current Kimi CLI hooks documentation
-//! (<https://github.com/MoonshotAI/kimi-cli/blob/main/docs/en/customization/hooks.md>,
-//! cross-checked against `src/kimi_cli/hooks/runner.py` in the same repo) —
+//! Schema verified against the current Kimi Code CLI hooks documentation
+//! (<https://www.kimi.com/code/docs/en/kimi-code-cli/customization/hooks.html>)
+//! and reference
+//! (<https://www.kimi.com/code/docs/en/kimi-code-cli/reference/tools.html>) —
 //! see the doc comments below for exactly which fields and behavior that
-//! verification covers.
+//! verification covers. The product was renamed from Kimi CLI; legacy data
+//! under `~/.kimi/` is migrated with `kimi migrate`.
 //!
 //! # A different response contract: exit codes, not stdout JSON
 //!
@@ -32,22 +35,22 @@
 //! exit-2/stderr path for denies: the exit code is the unambiguous channel,
 //! with no JSON parse between portzilla's verdict and Kimi's runner.
 //!
-//! # Ownership caveat (documented, not silently dropped)
+//! # Ownership
 //!
 //! `self_session` is set from the hook payload's `session_id`, which IS a
-//! documented input field. But per the Kimi CLI env-vars reference
-//! (`docs/en/configuration/env-vars.md`) and the shell tool source, no
-//! variable exposes that session id to the shell commands the agent itself
-//! runs — so a claim made from inside a Kimi session cannot currently be
-//! tagged with the session id this hook receives. Foreign-lease protection
-//! only, no own-lease recognition. See the README's Kill guard section.
+//! documented input field. The Bash tool docs state that every execution
+//! exposes `KIMI_CODE_SESSION_ID` in the child process environment, so a
+//! claim made as
+//! `portzilla claim <port> --session "$KIMI_CODE_SESSION_ID"` is recognized
+//! as this session's own. The docs do not explicitly cross-reference that
+//! value with the hook payload's `session_id`, so the match is assumed, not
+//! proven. See the README's Kill guard section.
 //!
 //! # Beta status
 //!
 //! Kimi's hooks system is documented as Beta ("implementation details and
-//! configuration definitions may change"), and Kimi CLI itself is
-//! transitioning to a successor project (Kimi Code CLI). This adapter is
-//! built against the currently documented contract.
+//! configuration definitions may change"). This adapter is built against the
+//! currently documented contract of Kimi Code CLI.
 //!
 //! # Fail-open, concretely
 //!
@@ -128,7 +131,7 @@ impl HookOutcome {
 /// The subset of the Kimi CLI `PreToolUse` hook input JSON this adapter
 /// reads. Verified fields (per the hooks doc's payload example):
 /// `session_id`, `cwd`, `hook_event_name`, `tool_name`, `tool_input`
-/// (with `command` for the `Shell` tool), `tool_call_id`. This adapter
+/// (with `command` for the `Bash` tool), `tool_call_id`. This adapter
 /// needs `tool_name`, `tool_input.command`, and `session_id`; every other
 /// field is ignored via `#[serde(default)]` tolerance rather than declared,
 /// so payload fields we don't use (or future additions) never cause a
@@ -149,9 +152,9 @@ struct ToolInput {
     command: Option<String>,
 }
 
-/// The exact tool name Kimi CLI uses for shell execution, per the hooks
-/// doc's own examples (`matcher = "Shell"` intercepting shell commands).
-const SHELL_TOOL_NAME: &str = "Shell";
+/// The exact tool name Kimi Code CLI uses for shell execution, per the
+/// current tools reference (`Bash`; it was `Shell` before the rename).
+const SHELL_TOOL_NAME: &str = "Bash";
 
 /// Fail-open wrapper kept for parity with the other adapters' in-process
 /// unit tests; `main.rs` calls [`handle_with_policy`] so it can pass the
@@ -196,7 +199,7 @@ pub fn handle_with_policy(
     };
 
     if input.tool_name.as_deref() != Some(SHELL_TOOL_NAME) {
-        // Not a Shell call — nothing for the kill-guard to check. Silent,
+        // Not a Bash call — nothing for the kill-guard to check. Silent,
         // since this is the common case when the matcher isn't scoped and
         // not worth a diagnostic line.
         return HookOutcome::allow_silent();
@@ -207,11 +210,11 @@ pub fn handle_with_policy(
     let Some(command) = input.tool_input.and_then(|t| t.command) else {
         if fail_closed {
             return HookOutcome::deny_with_reason(
-                "portzilla: Shell tool call had no tool_input.command".to_string(),
+                "portzilla: Bash tool call had no tool_input.command".to_string(),
             );
         }
         return HookOutcome::allow_with_note(
-            "portzilla hook kimi: Shell tool call had no tool_input.command, failing open (allow)"
+            "portzilla hook kimi: Bash tool call had no tool_input.command, failing open (allow)"
                 .to_string(),
         );
     };
@@ -235,16 +238,16 @@ pub fn handle_with_policy(
     }
 }
 
-/// The `~/.kimi/config.toml` snippet printed by `portzilla init kimi`,
-/// registering this hook on `PreToolUse` scoped to the `Shell` tool.
+/// The `~/.kimi-code/config.toml` snippet printed by `portzilla init kimi`,
+/// registering this hook on `PreToolUse` scoped to the `Bash` tool.
 /// Format verified against the hooks doc's configuration example
 /// (`[[hooks]]` array with `event`, `matcher` (regex), `command`,
 /// `timeout`). Note: only user-level registration via
-/// `~/.kimi/config.toml` is documented; project-level hook config is not
-/// positively verified, so the snippet targets the user-level file.
+/// `~/.kimi-code/config.toml` is documented; project-level hook config is
+/// not supported, so the snippet targets the user-level file.
 pub const CONFIG_SNIPPET: &str = r#"[[hooks]]
 event = "PreToolUse"
-matcher = "Shell"
+matcher = "Bash"
 command = "portzilla hook kimi"
 timeout = 10"#;
 
@@ -271,7 +274,7 @@ mod tests {
             "session_id": session_id,
             "cwd": "/home/user/project",
             "hook_event_name": "PreToolUse",
-            "tool_name": "Shell",
+            "tool_name": "Bash",
             "tool_input": { "command": command },
             "tool_call_id": "call_01"
         })
@@ -359,7 +362,7 @@ mod tests {
         let input = serde_json::json!({
             "session_id": "abc123",
             "hook_event_name": "PreToolUse",
-            "tool_name": "Shell",
+            "tool_name": "Bash",
             "tool_input": {}
         })
         .to_string();
@@ -451,7 +454,7 @@ mod tests {
         // `[[hooks]]` configuration example.
         assert!(CONFIG_SNIPPET.contains("[[hooks]]"));
         assert!(CONFIG_SNIPPET.contains(r#"event = "PreToolUse""#));
-        assert!(CONFIG_SNIPPET.contains(r#"matcher = "Shell""#));
+        assert!(CONFIG_SNIPPET.contains(r#"matcher = "Bash""#));
         assert!(CONFIG_SNIPPET.contains(r#"command = "portzilla hook kimi""#));
         assert!(CONFIG_SNIPPET.contains("timeout"));
     }
