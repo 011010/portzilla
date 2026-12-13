@@ -72,6 +72,9 @@ pub(crate) enum AuditHarness {
     DeepSeek,
     Pi,
     Qwen,
+    Crush,
+    Copilot,
+    Goose,
     Generic,
 }
 
@@ -515,6 +518,9 @@ mod tests {
             AuditHarness::DeepSeek,
             AuditHarness::Pi,
             AuditHarness::Qwen,
+            AuditHarness::Crush,
+            AuditHarness::Copilot,
+            AuditHarness::Goose,
             AuditHarness::Generic,
         ];
         for source in sources {

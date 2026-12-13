@@ -240,6 +240,9 @@ Recognizes `kill <pid>`, `pkill`/`killall`, `lsof -ti:<port> | xargs kill`, `fus
 | **Windsurf** | `pre_run_command` — `portzilla hook windsurf` | Yes (stderr) | No |
 | **DeepSeek Harness** | `PreToolUse` via the Claude Code bridge — `portzilla hook deepseek` | Yes (`permissionDecisionReason`) | **Yes** (`$DSH_SESSION_ID`) |
 | **Pi** | Extension shim, `tool_call` — `portzilla init pi` | Yes (block reason) | **Yes** (`$PI_SESSION_ID`) |
+| **Crush** | `PreToolUse` (Claude-compatible) — `portzilla hook crush` | Yes (`permissionDecisionReason`) | No |
+| **GitHub Copilot CLI** | `preToolUse` — `portzilla hook copilot` | Yes (`permissionDecisionReason`) | No |
+| **Goose** | `PreToolUse` (Open Plugins) — `portzilla hook goose` | Yes (exit 2 stderr) | **Yes** (`$AGENT_SESSION_ID`) |
 | **Anything else** | `portzilla guard -- <cmd>` | N/A (exit 2) | **Yes** (`--session` / `$PORTZILLA_SESSION`) |
 
 Setup: `portzilla init <harness>` prints the snippet to add — never writes files for you. The snippet goes to stdout and the instructions to stderr, so a redirect such as `portzilla init opencode > .opencode/plugins/portzilla.js` saves exactly the file. Guard fails open by default; `PORTZILLA_FAIL_CLOSED=1` opts into fail-closed.
