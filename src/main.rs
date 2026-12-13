@@ -1,3 +1,4 @@
+mod amp;
 mod audit;
 mod augment;
 mod claude_code;
@@ -528,6 +529,12 @@ enum HookHarness {
     /// JSON to stdout. Always exits 0; the verdict is the JSON.
     #[command(name = "kilo")]
     Kilo,
+    /// Run the binary side of Amp's kill-guard: called by the Amp plugin
+    /// shim (printed by `portzilla init amp`), reads the shim's
+    /// verdict-request JSON from stdin, and writes the verdict JSON to
+    /// stdout. Always exits 0; the verdict is the JSON.
+    #[command(name = "amp")]
+    Amp,
 }
 
 #[derive(Subcommand)]
@@ -591,6 +598,9 @@ enum InitHarness {
     /// Print the full source of the Kilo plugin shim and where to save it.
     #[command(name = "kilo")]
     Kilo,
+    /// Print the full source of the Amp plugin shim and where to save it.
+    #[command(name = "amp")]
+    Amp,
     /// Print the `portzilla` agent skill (`SKILL.md`) for running dev
     /// servers under `portzilla run`: stdout is the skill file verbatim.
     Skill,
@@ -741,6 +751,7 @@ fn run() -> Result<(), RunError> {
             InitHarness::Augment => print_init_augment(),
             InitHarness::Kiro => print_init_kiro(),
             InitHarness::Kilo => print_init_kilo(),
+            InitHarness::Amp => print_init_amp(),
             InitHarness::Skill => print_init_skill(),
             InitHarness::Windsurf => print_init_windsurf(),
         },
@@ -768,6 +779,7 @@ fn run() -> Result<(), RunError> {
             HookHarness::Augment => run_hook_augment(),
             HookHarness::Kiro => run_hook_kiro(),
             HookHarness::Kilo => run_hook_kilo(),
+            HookHarness::Amp => run_hook_amp(),
         },
 
         // `guard` either execs the given command (never returns on unix
@@ -2296,6 +2308,74 @@ fn run_hook_kilo() {
     }
 }
 
+/// Runs the binary side of Amp's kill-guard, called by the Amp plugin shim.
+/// Same failure boundary as [`run_hook_pi`].
+fn run_hook_amp() {
+    let fail_closed = fail_closed_mode();
+    let raw_input = match read_hook_stdin(HOOK_STDIN_LIMIT) {
+        Ok(input) => input,
+        Err(cause) => {
+            if fail_closed {
+                println!(
+                    "{}",
+                    amp::fail_closed_response(&fail_closed_reason(&cause))
+                );
+                return;
+            }
+            eprintln!("portzilla hook amp: {cause}, failing open (allow)");
+            println!(r#"{{"action":"allow"}}"#);
+            return;
+        }
+    };
+
+    let leases = match Store::open(None).and_then(|store| store.list()) {
+        Ok(leases) => leases,
+        Err(err) => {
+            if fail_closed {
+                println!(
+                    "{}",
+                    amp::fail_closed_response(&fail_closed_reason(&format!("{err:#}")))
+                );
+                return;
+            }
+            eprintln!(
+                "portzilla hook amp: failed to read the lease store, failing open (allow): {err:#}"
+            );
+            Vec::new()
+        }
+    };
+
+    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        amp::handle_with_policy(&raw_input, &leases, &SystemPidChecker, fail_closed)
+    }));
+
+    match result {
+        Ok(outcome) => {
+            persist_hook_evidence(outcome.audit, audit::AuditHarness::Amp);
+            println!("{}", outcome.stdout_json);
+            if let Some(note) = outcome.stderr_note {
+                eprintln!("{note}");
+            }
+        }
+        Err(_) => {
+            if fail_closed {
+                println!(
+                    "{}",
+                    amp::fail_closed_response(&fail_closed_reason(
+                        "internal error while evaluating the command",
+                    ))
+                );
+                return;
+            }
+            eprintln!(
+                "portzilla hook amp: internal error while evaluating the command, failing open \
+                 (allow)"
+            );
+            println!(r#"{{"action":"allow"}}"#);
+        }
+    }
+}
+
 /// Runs the Cursor `beforeShellExecution` hook. Same fail-open boundary as
 /// [`run_hook_claude_code`], adapted to Cursor's shape: it always prints an
 /// explicit JSON response (Cursor's own reference examples never rely on
@@ -3403,6 +3483,19 @@ fn print_init_kilo() {
     eprintln!("  ~/.config/kilo/plugin/portzilla.ts    (user level)");
     eprintln!();
     println!("{}", kilo::PLUGIN_SNIPPET);
+    eprintln!();
+    eprintln!("portzilla must be on PATH as `portzilla`. Verify with: portzilla --version");
+}
+
+fn print_init_amp() {
+    eprintln!("portzilla's guard for Amp is a plugin shim. Save the file below as:");
+    eprintln!();
+    eprintln!("  .amp/plugins/portzilla.ts            (project level)");
+    eprintln!("  ~/.config/amp/plugins/portzilla.ts   (system level)");
+    eprintln!();
+    eprintln!("Then run \"Reload Configuration\" from Amp's command palette.");
+    eprintln!();
+    println!("{}", amp::PLUGIN_SNIPPET);
     eprintln!();
     eprintln!("portzilla must be on PATH as `portzilla`. Verify with: portzilla --version");
 }

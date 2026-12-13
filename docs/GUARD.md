@@ -170,6 +170,14 @@ $ portzilla init kilo
 
 prints the full source of a Kilo plugin shim to save as `.kilo/plugin/portzilla.ts` (project) or `~/.config/kilo/plugin/portzilla.ts` (user). Kilo's plugin API is the OpenCode plugin API: `tool.execute.before` can mutate arguments or throw to block, `tool.execute.after` can rewrite the result, and `shell.env` injects environment variables. The shim shells out to `portzilla hook kilo`; a deny throws with the reason, and a warn is appended to the tool result. Own-lease recognition works when claims use the `sessionID` the shim forwards.
 
+### Amp
+
+```console
+$ portzilla init amp
+```
+
+prints the full source of an Amp plugin shim to save as `.amp/plugins/portzilla.ts` (project) or `~/.config/amp/plugins/portzilla.ts` (system), then reload the configuration. The plugin subscribes to `tool.call`, reads the shell command through `amp.helpers.shellCommandFromToolCall`, shells out to `portzilla hook amp`, and returns `{ action: "reject-and-continue", message }` on deny. Own-lease recognition is not automatic: the thread id is available to the plugin but not to the shell commands, so claims cannot be tagged from the shell environment.
+
 ### Kimi Code CLI
 
 ```console

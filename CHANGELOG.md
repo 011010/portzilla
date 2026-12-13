@@ -9,6 +9,7 @@
 - Added kill-guard adapters for Factory Droid and Augment Code (`portzilla hook factory|augment`, `portzilla init factory|augment`), normalizing their tool names and Augment's `conversation_id` onto the shared Claude-dialect logic.
 - Added a kill-guard adapter for Kiro (`portzilla hook kiro`, `portzilla init kiro`) driven by its `.kiro/hooks/*.json` PreToolUse hook files.
 - Added a kill-guard adapter for Kilo Code (`portzilla hook kilo`, `portzilla init kilo`) with a plugin shim over Kilo's OpenCode-compatible plugin API.
+- Added a kill-guard adapter for Amp (`portzilla hook amp`, `portzilla init amp`) with a plugin shim on its `tool.call` hook.
 - Updated the Kimi adapter for Kimi Code CLI: the shell tool is now `Bash`, the config lives at `~/.kimi-code/config.toml`, and own-lease recognition is possible via `KIMI_CODE_SESSION_ID`.
 - Updated the OpenCode setup for the documented `plugins/` directory and the `ctx.location.directory` plugin context.
 - Documented that Codex's unified `exec_command` calls match the `Bash` hook, so they are covered.
