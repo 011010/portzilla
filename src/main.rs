@@ -4,9 +4,9 @@ mod augment;
 mod claude_code;
 mod cline;
 mod codex;
+mod conflict;
 mod copilot;
 mod crush;
-mod conflict;
 mod cursor;
 mod deepseek;
 mod factory;
@@ -2328,10 +2328,7 @@ fn run_hook_amp() {
         Ok(input) => input,
         Err(cause) => {
             if fail_closed {
-                println!(
-                    "{}",
-                    amp::fail_closed_response(&fail_closed_reason(&cause))
-                );
+                println!("{}", amp::fail_closed_response(&fail_closed_reason(&cause)));
                 return;
             }
             eprintln!("portzilla hook amp: {cause}, failing open (allow)");
@@ -2877,10 +2874,7 @@ fn run_hook_pi() {
         Ok(input) => input,
         Err(cause) => {
             if fail_closed {
-                println!(
-                    "{}",
-                    pi::fail_closed_response(&fail_closed_reason(&cause))
-                );
+                println!("{}", pi::fail_closed_response(&fail_closed_reason(&cause)));
                 return;
             }
             eprintln!("portzilla hook pi: {cause}, failing open (allow)");
@@ -3491,7 +3485,9 @@ fn print_init_goose() {
     eprintln!("portzilla must be on PATH as `portzilla`. Verify with: portzilla --version");
     eprintln!();
     eprintln!("Own-lease recognition works: Goose exposes AGENT_SESSION_ID to the shell");
-    eprintln!("commands of its Developer extension, so claim with --session \"$AGENT_SESSION_ID\".");
+    eprintln!(
+        "commands of its Developer extension, so claim with --session \"$AGENT_SESSION_ID\"."
+    );
 }
 
 fn print_init_junie() {
@@ -3676,9 +3672,7 @@ fn print_init_claude_code() {
 }
 
 fn print_init_deepseek() {
-    eprintln!(
-        "DeepSeek Harness (dsh) loads Claude Code-style hooks through its official bridge,"
-    );
+    eprintln!("DeepSeek Harness (dsh) loads Claude Code-style hooks through its official bridge,");
     eprintln!("@deepseek-ai/dsh-hooks-claude-code. Save the fragment below as a hooks.json file");
     eprintln!("(for example .dsh/hooks.json in your project) and mount the bridge in your");
     eprintln!("Cordis config patch (~/.dsh/cordis.patch.yml, or a profile's cordis.patch.yml):");
@@ -3694,14 +3688,10 @@ fn print_init_deepseek() {
     eprintln!("          configPath: /absolute/path/to/hooks.json");
     eprintln!("          projectDir: /absolute/path/to/project");
     eprintln!();
-    eprintln!(
-        "DeepSeek's tool names are lowercase (bash, write, edit); portzilla's deepseek hook"
-    );
+    eprintln!("DeepSeek's tool names are lowercase (bash, write, edit); portzilla's deepseek hook");
     eprintln!("normalizes them, so the lowercase matchers above are correct.");
     eprintln!();
-    eprintln!(
-        "The bridge reads its config once at process load: restart dsh after editing it."
-    );
+    eprintln!("The bridge reads its config once at process load: restart dsh after editing it.");
     eprintln!(
         "Own-lease recognition works: claim with --session \"$DSH_SESSION_ID\" from inside a"
     );
@@ -3728,18 +3718,14 @@ fn print_init_pi() {
     eprintln!("How it works:");
     eprintln!("  - tool_call: intercepts bash/powershell calls, asks `portzilla hook pi` for a");
     eprintln!("    verdict, and returns {{ block: true, reason }} on deny before anything runs.");
-    eprintln!(
-        "  - own-lease recognition works end to end: Pi exposes PI_SESSION_ID to its shell"
-    );
+    eprintln!("  - own-lease recognition works end to end: Pi exposes PI_SESSION_ID to its shell");
     eprintln!("    commands, so claim with --session \"$PI_SESSION_ID\".");
     eprintln!(
         "  - warn verdicts (a kill by process name, which cannot be resolved to a lease) are"
     );
     eprintln!("    shown to the user; tool_call has no documented model-visible warn channel.");
     eprintln!();
-    eprintln!(
-        "File-edit protection is not wired in this shim yet; agents can still use the MCP"
-    );
+    eprintln!("File-edit protection is not wired in this shim yet; agents can still use the MCP");
     eprintln!("intent_* tools cooperatively.");
 }
 

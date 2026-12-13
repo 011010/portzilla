@@ -2558,7 +2558,9 @@ fn init_kilo_prints_the_plugin_snippet() {
         .args(["init", "kilo"])
         .assert()
         .success()
-        .stdout(predicate::str::contains(r#"export default { id: "portzilla", server }"#))
+        .stdout(predicate::str::contains(
+            r#"export default { id: "portzilla", server }"#,
+        ))
         .stdout(predicate::str::contains(r#"["portzilla", "hook", "kilo"]"#))
         .stderr(predicate::str::contains(".kilo/plugin"));
 }

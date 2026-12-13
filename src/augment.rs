@@ -37,10 +37,10 @@ pub fn handle_with_policy(
 ) -> claude_code::HookOutcome {
     let normalized = match serde_json::from_str::<serde_json::Value>(raw_input) {
         Ok(mut value) => {
-            if value.get("session_id").is_none() {
-                if let Some(conversation) = value.get("conversation_id").cloned() {
-                    value["session_id"] = conversation;
-                }
+            if value.get("session_id").is_none()
+                && let Some(conversation) = value.get("conversation_id").cloned()
+            {
+                value["session_id"] = conversation;
             }
             if let Some(tool) = value.get("tool_name").and_then(|tool| tool.as_str()) {
                 let mapped = normalize_tool_name(tool);
@@ -101,7 +101,8 @@ mod tests {
     #[test]
     fn lowercase_bash_is_normalized_and_denied_on_a_foreign_live_lease() {
         let leases = vec![lease(3000, 1234, "dev-server")];
-        let outcome = handle_with_policy(&bash_input("kill 1234"), &leases, &AlwaysAlive, None, false);
+        let outcome =
+            handle_with_policy(&bash_input("kill 1234"), &leases, &AlwaysAlive, None, false);
 
         let json: serde_json::Value =
             serde_json::from_str(outcome.stdout_json.as_deref().unwrap()).unwrap();
@@ -118,7 +119,8 @@ mod tests {
             "dev-server",
             Some("conv-123".to_string()),
         )];
-        let outcome = handle_with_policy(&bash_input("kill 1234"), &leases, &AlwaysAlive, None, false);
+        let outcome =
+            handle_with_policy(&bash_input("kill 1234"), &leases, &AlwaysAlive, None, false);
         assert!(outcome.stdout_json.is_none());
     }
 
