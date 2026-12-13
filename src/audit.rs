@@ -68,6 +68,9 @@ pub(crate) enum AuditHarness {
     Codex,
     Kimi,
     Windsurf,
+    #[serde(rename = "deepseek")]
+    DeepSeek,
+    Pi,
     Generic,
 }
 
@@ -508,6 +511,8 @@ mod tests {
             AuditHarness::Codex,
             AuditHarness::Kimi,
             AuditHarness::Windsurf,
+            AuditHarness::DeepSeek,
+            AuditHarness::Pi,
             AuditHarness::Generic,
         ];
         for source in sources {

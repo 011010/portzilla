@@ -232,15 +232,17 @@ Recognizes `kill <pid>`, `pkill`/`killall`, `lsof -ti:<port> | xargs kill`, `fus
 | Harness | Hook | Deny reaches model? | Own-lease? |
 |---------|------|---------------------|------------|
 | **Claude Code** | `PreToolUse` + `PostToolUse` — `portzilla hook claude-code` | Yes (`permissionDecisionReason`; clean-merge context via `PostToolUse`) | **Yes** (`$CLAUDE_CODE_SESSION_ID`) |
-| **Cursor** | `beforeShellExecution` — `portzilla hook cursor` | Likely (`agent_message`) | No |
+| **Cursor** (now Grok Build) | `beforeShellExecution` — `portzilla hook cursor` | Likely (`agent_message`) | No |
 | **Gemini CLI** | `BeforeTool` — `portzilla hook gemini` | Yes (Deny), no Warn channel | No |
 | **Codex CLI** | `PreToolUse` — `portzilla hook codex` | Yes (Deny + Warn via `additionalContext`) | No |
-| **Kimi CLI** | `PreToolUse` — `portzilla hook kimi` | Yes (stderr on exit 2) | No |
+| **Kimi Code CLI** | `PreToolUse` on `Bash` — `portzilla hook kimi` | Yes (stderr on exit 2) | Yes (`$KIMI_CODE_SESSION_ID`, assumed to match the hook id) |
 | **OpenCode** | Plugin shim, V2 API — `portzilla init opencode` | Yes (Deny) | No (V2 gives no session id to shell commands) |
 | **Windsurf** | `pre_run_command` — `portzilla hook windsurf` | Yes (stderr) | No |
+| **DeepSeek Harness** | `PreToolUse` via the Claude Code bridge — `portzilla hook deepseek` | Yes (`permissionDecisionReason`) | **Yes** (`$DSH_SESSION_ID`) |
+| **Pi** | Extension shim, `tool_call` — `portzilla init pi` | Yes (block reason) | **Yes** (`$PI_SESSION_ID`) |
 | **Anything else** | `portzilla guard -- <cmd>` | N/A (exit 2) | **Yes** (`--session` / `$PORTZILLA_SESSION`) |
 
-Setup: `portzilla init <harness>` prints the snippet to add — never writes files for you. The snippet goes to stdout and the instructions to stderr, so a redirect such as `portzilla init opencode > .opencode/plugin/portzilla.js` saves exactly the file. Guard fails open by default; `PORTZILLA_FAIL_CLOSED=1` opts into fail-closed.
+Setup: `portzilla init <harness>` prints the snippet to add — never writes files for you. The snippet goes to stdout and the instructions to stderr, so a redirect such as `portzilla init opencode > .opencode/plugins/portzilla.js` saves exactly the file. Guard fails open by default; `PORTZILLA_FAIL_CLOSED=1` opts into fail-closed.
 
 Full harness setup, `sh -c` unwrapping rules, and fail-open/closed semantics → **[docs/GUARD.md](docs/GUARD.md)**.
 

@@ -6,7 +6,7 @@ For a high-level overview and support matrix, see [`README.md`](../README.md#kil
 
 ## How it works
 
-The guard itself (`src/guard.rs`) is harness-agnostic: it takes a shell command string and the current lease list and returns a verdict, with no knowledge of Claude Code, Cursor, Gemini CLI, Codex CLI, Kimi CLI, OpenCode, Windsurf, or any other tool. Each harness gets a thin adapter over the same core (`src/claude_code.rs`, `src/cursor.rs`, `src/gemini.rs`, `src/codex.rs`, `src/kimi.rs`, `src/opencode.rs`, `src/windsurf.rs`) that only translates the harness's hook payload in and its response shape out — adding a new harness means writing another adapter like these, never touching the guard itself.
+The guard itself (`src/guard.rs`) is harness-agnostic: it takes a shell command string and the current lease list and returns a verdict, with no knowledge of Claude Code, Cursor, Gemini CLI, Codex CLI, Kimi CLI, OpenCode, Windsurf, or any other tool. Each harness gets a thin adapter over the same core (`src/claude_code.rs`, `src/cursor.rs`, `src/gemini.rs`, `src/codex.rs`, `src/kimi.rs`, `src/opencode.rs`, `src/windsurf.rs`, `src/deepseek.rs`, `src/pi.rs`) that only translates the harness's hook payload in and its response shape out — adding a new harness means writing another adapter like these, never touching the guard itself.
 
 ### Adapter boundary
 
@@ -90,15 +90,31 @@ prints the exact `.codex/hooks.json` snippet to add (project-level `.codex/hooks
 
 Codex's own env-vars reference does not expose the session id to the shell commands the agent runs — only to the hook payload itself — so, same as Cursor and Gemini CLI, own-lease recognition isn't available yet. Deny reasons do reach the model (`permissionDecisionReason`), and `Warn` verdicts ride the `additionalContext` field Codex adds to the model's context.
 
-### Kimi CLI
+### DeepSeek Harness
+
+```console
+$ portzilla init deepseek
+```
+
+prints a Claude Code-style `hooks.json` fragment plus the Cordis patch entry that mounts DeepSeek's official `@deepseek-ai/dsh-hooks-claude-code` bridge on it. DeepSeek's payload and response are the Claude Code dialect; only the tool names are lowercase (`bash`, `write`, `edit`), and `portzilla hook deepseek` normalizes them before delegating to the shared Claude-dialect logic. DeepSeek exposes `DSH_SESSION_ID` to its shell commands, so own-lease recognition works. The harness is in developer preview and the bridge is experimental; the config is read once at startup.
+
+### Pi
+
+```console
+$ portzilla init pi
+```
+
+prints the full source of a Pi extension shim to save as `.pi/extensions/portzilla.ts` (project, after project trust) or `~/.pi/agent/extensions/portzilla.ts` (user). Pi extensions run in-process, so the shim subscribes to `tool_call`, shells out to `portzilla hook pi`, and returns `{ block: true, reason }` on a deny. Pi exposes `PI_SESSION_ID` to its shell commands, so own-lease recognition works. A warn is surfaced to the user only: `tool_call` has no documented non-blocking model-visible channel. File-edit protection is not wired in this shim yet; use the MCP `intent_*` tools for that.
+
+### Kimi Code CLI
 
 ```console
 $ portzilla init kimi
 ```
 
-prints the exact `~/.kimi/config.toml` snippet to add, registering `portzilla hook kimi` as a `[[hooks]]` entry on `PreToolUse` matched on `Shell`. Kimi's hooks are Beta (implementation details may change), and Kimi CLI is being [wound down in favor of Kimi Code CLI](https://github.com/MoonshotAI/kimi-cli) — re-verify this integration when adopting the successor.
+prints the exact `~/.kimi-code/config.toml` snippet to add, registering `portzilla hook kimi` as a `[[hooks]]` entry on `PreToolUse` matched on `Bash`. Kimi's hooks are Beta (implementation details may change). Legacy data under `~/.kimi/` is migrated with `kimi migrate`.
 
-Kimi's `PreToolUse` contract is exit-code driven rather than JSON-response driven: `portzilla hook kimi` exits 2 (with the reason on stderr, which Kimi feeds back to the model) to deny, and prints `Warn` explanations as plain text on stdout, which Kimi adds to the model's context on allow. As with Cursor/Gemini/Codex, the session id reaches the hook payload but not the agent's own shell commands, so own-lease recognition isn't available yet.
+Kimi's `PreToolUse` contract is exit-code driven rather than JSON-response driven: `portzilla hook kimi` exits 2 (with the reason on stderr, which Kimi feeds back to the model) to deny, and prints `Warn` explanations as plain text on stdout, which Kimi adds to the model's context on allow. Unlike Cursor/Gemini/Codex, Kimi Code CLI exposes `KIMI_CODE_SESSION_ID` to the commands its Bash tool runs, so own-lease recognition is possible by claiming with that session id (the docs do not explicitly cross-reference it with the hook payload's `session_id`, so the match is assumed, not proven).
 
 ### OpenCode
 
@@ -106,12 +122,12 @@ Kimi's `PreToolUse` contract is exit-code driven rather than JSON-response drive
 $ portzilla init opencode
 ```
 
-prints the full source of the `portzilla.js` plugin shim to save as `.opencode/plugin/portzilla.js` (project) or `~/.config/opencode/plugin/portzilla.js` (user), then restart OpenCode — plugins load once at startup, not hot-reloaded. Your editor needs `portzilla` on PATH. OpenCode hooks run in-process as JS/TS plugin modules, which is why this harness uses a shim instead of running `portzilla` as the hook directly.
+prints the full source of the `portzilla.js` plugin shim to save as `.opencode/plugins/portzilla.js` (project) or `~/.config/opencode/plugins/portzilla.js` (user), then restart OpenCode — plugins load once at startup, not hot-reloaded. Your editor needs `portzilla` on PATH. OpenCode hooks run in-process as JS/TS plugin modules, which is why this harness uses a shim instead of running `portzilla` as the hook directly.
 
 The shim itself is the only thing on stdout; the instructions around it go to stderr. Save it directly with a redirect:
 
 ```console
-$ mkdir -p .opencode/plugin && portzilla init opencode > .opencode/plugin/portzilla.js
+$ mkdir -p .opencode/plugins && portzilla init opencode > .opencode/plugins/portzilla.js
 ```
 
 Piping the command's whole terminal output into the file used to drag the prose into the module, which then failed to build — silently, because the guard is fail-open by design.

@@ -3,6 +3,7 @@ mod claude_code;
 mod codex;
 mod conflict;
 mod cursor;
+mod deepseek;
 mod gemini;
 mod guard;
 mod guard_cmd;
@@ -12,6 +13,7 @@ mod kimi;
 mod lease;
 mod mcp;
 mod opencode;
+mod pi;
 mod slot;
 mod slot_config;
 mod slot_runtime;
@@ -422,7 +424,7 @@ enum HookHarness {
     /// `PORTZILLA_FAIL_CLOSED=1` enables fail-closed behavior using Codex's
     /// hook contract.
     Codex,
-    /// Run as a Kimi CLI `PreToolUse` hook (scoped to the `Shell` tool):
+    /// Run as a Kimi Code CLI `PreToolUse` hook (scoped to the `Bash` tool):
     /// reads the hook payload JSON from stdin, evaluates the command
     /// against the lease registry, and signals the verdict through Kimi's
     /// exit-code contract (exit 2 + stderr blocks, exit 0 allows). By default,
@@ -447,6 +449,23 @@ enum HookHarness {
     /// action JSON protocol.
     #[command(name = "opencode")]
     OpenCode,
+    /// Run as a DeepSeek Harness `PreToolUse`/`PostToolUse` hook through the
+    /// official Claude Code compatibility bridge: reads the Claude-dialect
+    /// payload JSON from stdin (tool names are lowercase), normalizes them,
+    /// and writes the Claude-compatible hook response JSON to stdout. By
+    /// default, portzilla-side errors fail open; `PORTZILLA_FAIL_CLOSED=1`
+    /// enables fail-closed behavior.
+    #[command(name = "deepseek")]
+    DeepSeek,
+    /// Run the binary side of Pi's kill-guard: called by the Pi extension
+    /// shim (printed by `portzilla init pi`), reads the shim's
+    /// verdict-request JSON from stdin, evaluates the command against the
+    /// lease registry, and writes the verdict JSON to stdout. Always exits
+    /// 0 — the verdict is the JSON, never the exit code. By default,
+    /// portzilla-side errors produce an allow verdict;
+    /// `PORTZILLA_FAIL_CLOSED=1` produces a deny verdict.
+    #[command(name = "pi")]
+    Pi,
 }
 
 #[derive(Subcommand)]
@@ -464,7 +483,7 @@ enum InitHarness {
     /// as a Codex CLI `PreToolUse` hook on the `Bash` tool.
     Codex,
     /// Print the config.toml snippet that registers portzilla's kill-guard
-    /// as a Kimi CLI `PreToolUse` hook on the `Shell` tool.
+    /// as a Kimi Code CLI `PreToolUse` hook on the `Bash` tool.
     Kimi,
     /// Print the hooks.json snippet that registers portzilla's kill-guard
     /// as a Windsurf (Cascade) `pre_run_command` hook (in `.windsurf/`).
@@ -475,6 +494,14 @@ enum InitHarness {
     /// `portzilla hook opencode`), plus where to save it.
     #[command(name = "opencode")]
     OpenCode,
+    /// Print the `hooks.json` fragment for DeepSeek Harness (loaded by the
+    /// official Claude Code compatibility bridge) and how to mount it.
+    #[command(name = "deepseek")]
+    DeepSeek,
+    /// Print the full source of the Pi extension shim (its `tool_call`
+    /// handler shells out to `portzilla hook pi`), plus where to save it.
+    #[command(name = "pi")]
+    Pi,
     /// Print the `portzilla` agent skill (`SKILL.md`) for running dev
     /// servers under `portzilla run`: stdout is the skill file verbatim.
     Skill,
@@ -614,6 +641,8 @@ fn run() -> Result<(), RunError> {
             InitHarness::Codex => print_init_codex(),
             InitHarness::Kimi => print_init_kimi(),
             InitHarness::OpenCode => print_init_opencode(),
+            InitHarness::DeepSeek => print_init_deepseek(),
+            InitHarness::Pi => print_init_pi(),
             InitHarness::Skill => print_init_skill(),
             InitHarness::Windsurf => print_init_windsurf(),
         },
@@ -630,6 +659,8 @@ fn run() -> Result<(), RunError> {
             HookHarness::Kimi => run_hook_kimi(),
             HookHarness::OpenCode => run_hook_opencode(),
             HookHarness::Windsurf => run_hook_windsurf(),
+            HookHarness::DeepSeek => run_hook_deepseek(),
+            HookHarness::Pi => run_hook_pi(),
         },
 
         // `guard` either execs the given command (never returns on unix
@@ -1413,6 +1444,90 @@ fn run_hook_claude_code() {
     }
 }
 
+/// Runs the DeepSeek Harness hook through the official Claude Code
+/// compatibility bridge. Same fail-open boundary and store handling as
+/// [`run_hook_claude_code`]; the adapter only normalizes DeepSeek's lowercase
+/// tool names before delegating to the shared Claude-dialect logic.
+fn run_hook_deepseek() {
+    let fail_closed = fail_closed_mode();
+    let raw_input = match read_hook_stdin(HOOK_STDIN_LIMIT) {
+        Ok(input) => input,
+        Err(cause) => {
+            if fail_closed {
+                println!(
+                    "{}",
+                    claude_code::fail_closed_response(&fail_closed_reason(&cause))
+                );
+                return;
+            }
+            eprintln!("portzilla hook deepseek: {cause}, failing open (allow)");
+            return;
+        }
+    };
+
+    let leases = match Store::open(None).and_then(|store| store.list()) {
+        Ok(leases) => leases,
+        Err(err) => {
+            if fail_closed {
+                println!(
+                    "{}",
+                    claude_code::fail_closed_response(&fail_closed_reason(&format!("{err:#}")))
+                );
+                return;
+            }
+            eprintln!(
+                "portzilla hook deepseek: failed to read the lease store, failing open (allow): {err:#}"
+            );
+            Vec::new()
+        }
+    };
+
+    let intents = match IntentStore::open(None) {
+        Ok(store) => Some(store),
+        Err(err) => {
+            eprintln!("portzilla hook deepseek: failed to open the file-intent store: {err:#}");
+            None
+        }
+    };
+
+    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        deepseek::handle_with_policy(
+            &raw_input,
+            &leases,
+            &SystemPidChecker,
+            intents.as_ref(),
+            fail_closed,
+        )
+    }));
+
+    match result {
+        Ok(outcome) => {
+            persist_hook_evidence(outcome.audit, audit::AuditHarness::DeepSeek);
+            if let Some(json) = outcome.stdout_json {
+                println!("{json}");
+            }
+            if let Some(note) = outcome.stderr_note {
+                eprintln!("{note}");
+            }
+        }
+        Err(_) => {
+            if fail_closed {
+                println!(
+                    "{}",
+                    claude_code::fail_closed_response(&fail_closed_reason(
+                        "internal error while evaluating the command",
+                    ))
+                );
+                return;
+            }
+            eprintln!(
+                "portzilla hook deepseek: internal error while evaluating the command, failing \
+                 open (allow)"
+            );
+        }
+    }
+}
+
 /// Runs the Cursor `beforeShellExecution` hook. Same fail-open boundary as
 /// [`run_hook_claude_code`], adapted to Cursor's shape: it always prints an
 /// explicit JSON response (Cursor's own reference examples never rely on
@@ -1825,6 +1940,75 @@ fn run_hook_opencode() {
     }
 }
 
+/// Runs the binary side of Pi's kill-guard, called by the extension shim.
+/// Same failure boundary as [`run_hook_opencode`]: stdout ALWAYS carries the
+/// verdict JSON and the exit code is always 0 (the shim reads the JSON).
+fn run_hook_pi() {
+    let fail_closed = fail_closed_mode();
+    let raw_input = match read_hook_stdin(HOOK_STDIN_LIMIT) {
+        Ok(input) => input,
+        Err(cause) => {
+            if fail_closed {
+                println!(
+                    "{}",
+                    pi::fail_closed_response(&fail_closed_reason(&cause))
+                );
+                return;
+            }
+            eprintln!("portzilla hook pi: {cause}, failing open (allow)");
+            println!(r#"{{"action":"allow"}}"#);
+            return;
+        }
+    };
+
+    let leases = match Store::open(None).and_then(|store| store.list()) {
+        Ok(leases) => leases,
+        Err(err) => {
+            if fail_closed {
+                println!(
+                    "{}",
+                    pi::fail_closed_response(&fail_closed_reason(&format!("{err:#}")))
+                );
+                return;
+            }
+            eprintln!(
+                "portzilla hook pi: failed to read the lease store, failing open (allow): {err:#}"
+            );
+            Vec::new()
+        }
+    };
+
+    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        pi::handle_with_policy(&raw_input, &leases, &SystemPidChecker, fail_closed)
+    }));
+
+    match result {
+        Ok(outcome) => {
+            persist_hook_evidence(outcome.audit, audit::AuditHarness::Pi);
+            println!("{}", outcome.stdout_json);
+            if let Some(note) = outcome.stderr_note {
+                eprintln!("{note}");
+            }
+        }
+        Err(_) => {
+            if fail_closed {
+                println!(
+                    "{}",
+                    pi::fail_closed_response(&fail_closed_reason(
+                        "internal error while evaluating the command",
+                    ))
+                );
+                return;
+            }
+            eprintln!(
+                "portzilla hook pi: internal error while evaluating the command, failing open \
+                 (allow)"
+            );
+            println!(r#"{{"action":"allow"}}"#);
+        }
+    }
+}
+
 /// Runs `portzilla guard --session <S> -- <command...>`: resolves session
 /// identity, evaluates the joined command, and either denies (exit 2, no
 /// execution), warns then executes, or executes silently. Never returns on
@@ -2202,8 +2386,8 @@ fn print_init_opencode() {
     eprintln!("in-process as JavaScript/TypeScript plugin modules — it cannot run `portzilla`");
     eprintln!("directly as the hook the way Claude Code/Codex/Kimi can. Save the file below as:");
     eprintln!();
-    eprintln!("  .opencode/plugin/portzilla.js        (project level)");
-    eprintln!("  ~/.config/opencode/plugin/portzilla.js   (user level)");
+    eprintln!("  .opencode/plugins/portzilla.js        (project level)");
+    eprintln!("  ~/.config/opencode/plugins/portzilla.js   (user level)");
     eprintln!();
     eprintln!(
         "Then QUIT AND RESTART opencode — plugins are loaded once at startup, not hot-reloaded."
@@ -2274,8 +2458,8 @@ fn print_init_codex() {
 }
 
 fn print_init_kimi() {
-    eprintln!("Add the following to your Kimi CLI config (~/.kimi/config.toml) to register");
-    eprintln!("portzilla's kill-guard as a PreToolUse hook scoped to the Shell tool:");
+    eprintln!("Add the following to your Kimi Code CLI config (~/.kimi-code/config.toml) to");
+    eprintln!("register portzilla's kill-guard as a PreToolUse hook scoped to the Bash tool:");
     eprintln!();
     println!("{}", kimi::CONFIG_SNIPPET);
     eprintln!();
@@ -2283,28 +2467,22 @@ fn print_init_kimi() {
     eprintln!("instead of overwriting the file. `timeout` is Kimi's hook timeout in seconds");
     eprintln!("(default 30); portzilla's own stdin cap is 1 MiB.");
     eprintln!();
-    eprintln!("Note: only user-level registration (~/.kimi/config.toml) is verified; Kimi's");
-    eprintln!("project-level hook configuration is not positively documented, so this snippet");
-    eprintln!("targets the user-level file.");
+    eprintln!("Note: only user-level registration (~/.kimi-code/config.toml) is supported; Kimi");
+    eprintln!("documents no project-level hook file, so this snippet targets the user-level one.");
+    eprintln!("Legacy data under ~/.kimi/ is migrated with `kimi migrate`.");
     eprintln!();
     eprintln!("portzilla must be on PATH as `portzilla` for the hook command above to run.");
     eprintln!("Verify with: portzilla --version");
     eprintln!();
     eprintln!(
-        "Note: Kimi CLI does not currently expose the session id to the shell commands it runs,"
+        "Note: Kimi Code CLI exposes KIMI_CODE_SESSION_ID to the commands its Bash tool runs, so"
     );
     eprintln!(
-        "only to the hook payload itself, so claims made from a Kimi session cannot be tagged"
+        "claim with --session \"$KIMI_CODE_SESSION_ID\" to have this hook recognize the lease as"
     );
-    eprintln!(
-        "with a matching --session. This hook still protects against killing another session's"
-    );
-    eprintln!("live process; it just can't yet recognize a lease as your own.");
+    eprintln!("your own. Foreign-lease protection works even without that.");
     eprintln!();
-    eprintln!(
-        "Note: Kimi CLI's hooks system is Beta, and Kimi CLI is transitioning to Kimi Code CLI"
-    );
-    eprintln!("as its successor project — re-verify this integration when adopting the successor.");
+    eprintln!("Note: Kimi's hooks system is documented as Beta; re-verify when updating.");
 }
 
 fn print_init_windsurf() {
@@ -2385,6 +2563,74 @@ fn print_init_claude_code() {
     eprintln!();
     eprintln!("portzilla must be on PATH as `portzilla` for the hook command above to run.");
     eprintln!("Verify with: portzilla --version");
+}
+
+fn print_init_deepseek() {
+    eprintln!(
+        "DeepSeek Harness (dsh) loads Claude Code-style hooks through its official bridge,"
+    );
+    eprintln!("@deepseek-ai/dsh-hooks-claude-code. Save the fragment below as a hooks.json file");
+    eprintln!("(for example .dsh/hooks.json in your project) and mount the bridge in your");
+    eprintln!("Cordis config patch (~/.dsh/cordis.patch.yml, or a profile's cordis.patch.yml):");
+    eprintln!();
+    println!("{}", deepseek::HOOKS_SNIPPET);
+    eprintln!();
+    eprintln!("Cordis patch entry (configPath must be absolute):");
+    eprintln!();
+    eprintln!("  - insert:");
+    eprintln!("      - id: hooks-cc");
+    eprintln!("        name: '@deepseek-ai/dsh-hooks-claude-code'");
+    eprintln!("        config:");
+    eprintln!("          configPath: /absolute/path/to/hooks.json");
+    eprintln!("          projectDir: /absolute/path/to/project");
+    eprintln!();
+    eprintln!(
+        "DeepSeek's tool names are lowercase (bash, write, edit); portzilla's deepseek hook"
+    );
+    eprintln!("normalizes them, so the lowercase matchers above are correct.");
+    eprintln!();
+    eprintln!(
+        "The bridge reads its config once at process load: restart dsh after editing it."
+    );
+    eprintln!(
+        "Own-lease recognition works: claim with --session \"$DSH_SESSION_ID\" from inside a"
+    );
+    eprintln!("DeepSeek shell call.");
+    eprintln!();
+    eprintln!("portzilla must be on PATH as `portzilla`. Verify with: portzilla --version");
+}
+
+fn print_init_pi() {
+    eprintln!("portzilla's guard for Pi is an extension shim, because Pi extensions run");
+    eprintln!("in-process as TypeScript/JavaScript modules — Pi cannot run `portzilla` directly");
+    eprintln!("as a hook. Save the file below as:");
+    eprintln!();
+    eprintln!("  .pi/extensions/portzilla.ts            (project level, after project trust)");
+    eprintln!("  ~/.pi/agent/extensions/portzilla.ts    (user level)");
+    eprintln!();
+    eprintln!("Then restart Pi so the extension is loaded.");
+    eprintln!();
+    println!("{}", pi::PLUGIN_SNIPPET);
+    eprintln!();
+    eprintln!("portzilla must be on PATH as `portzilla` for the extension's guard checks to run.");
+    eprintln!("Verify with: portzilla --version");
+    eprintln!();
+    eprintln!("How it works:");
+    eprintln!("  - tool_call: intercepts bash/powershell calls, asks `portzilla hook pi` for a");
+    eprintln!("    verdict, and returns {{ block: true, reason }} on deny before anything runs.");
+    eprintln!(
+        "  - own-lease recognition works end to end: Pi exposes PI_SESSION_ID to its shell"
+    );
+    eprintln!("    commands, so claim with --session \"$PI_SESSION_ID\".");
+    eprintln!(
+        "  - warn verdicts (a kill by process name, which cannot be resolved to a lease) are"
+    );
+    eprintln!("    shown to the user; tool_call has no documented model-visible warn channel.");
+    eprintln!();
+    eprintln!(
+        "File-edit protection is not wired in this shim yet; agents can still use the MCP"
+    );
+    eprintln!("intent_* tools cooperatively.");
 }
 
 /// Resolves the default PID to attribute a claim to: the parent process
