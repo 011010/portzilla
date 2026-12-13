@@ -247,6 +247,7 @@ Recognizes `kill <pid>`, `pkill`/`killall`, `lsof -ti:<port> | xargs kill`, `fus
 | **Factory Droid** | `PreToolUse` on `Execute` — `portzilla hook factory` | Yes (`permissionDecisionReason`) | No |
 | **Augment Code** | `PreToolUse` on `bash` — `portzilla hook augment` | Yes (`permissionDecisionReason`) | No |
 | **Kiro** | `PreToolUse` on `shell` — `portzilla hook kiro` | Yes (exit 2 stderr) | No |
+| **Kilo Code** | Plugin shim, `tool.execute.before` — `portzilla init kilo` | Yes (throw) | Yes (`sessionID` from the plugin payload) |
 | **Anything else** | `portzilla guard -- <cmd>` | N/A (exit 2) | **Yes** (`--session` / `$PORTZILLA_SESSION`) |
 
 Setup: `portzilla init <harness>` prints the snippet to add — never writes files for you. The snippet goes to stdout and the instructions to stderr, so a redirect such as `portzilla init opencode > .opencode/plugins/portzilla.js` saves exactly the file. Guard fails open by default; `PORTZILLA_FAIL_CLOSED=1` opts into fail-closed.
