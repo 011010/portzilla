@@ -2563,6 +2563,40 @@ fn init_kilo_prints_the_plugin_snippet() {
         .stderr(predicate::str::contains(".kilo/plugin"));
 }
 
+// ---- amp ----
+
+#[test]
+fn hook_amp_denies_kill_of_a_foreign_session_live_lease() {
+    let _ports = lock_test_ports();
+    let dir = tempfile::tempdir().unwrap();
+    let own_pid = std::process::id();
+    claim_live_lease(dir.path(), own_pid, Some("other-session"));
+    let payload = serde_json::json!({
+        "session_id": "T-thread",
+        "command": format!("kill {own_pid}")
+    })
+    .to_string();
+
+    cmd(dir.path())
+        .args(["hook", "amp"])
+        .write_stdin(payload)
+        .assert()
+        .success()
+        .stdout(predicate::str::contains(r#""action":"deny""#));
+}
+
+#[test]
+fn init_amp_prints_the_plugin_snippet() {
+    let dir = tempfile::tempdir().unwrap();
+    cmd(dir.path())
+        .args(["init", "amp"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains(r#"amp.on("tool.call""#))
+        .stdout(predicate::str::contains(r#"["portzilla", "hook", "amp"]"#))
+        .stderr(predicate::str::contains(".amp/plugins"));
+}
+
 // ---- guard ----
 //
 // These tests spawn the real binary with `guard -- <fake script>` instead of
