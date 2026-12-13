@@ -2144,6 +2144,74 @@ fn init_deepseek_prints_the_hooks_snippet_and_the_bridge_instructions() {
         .stderr(predicate::str::contains("cordis.patch.yml"));
 }
 
+// ---- qwen ----
+
+fn qwen_input(command: &str, session: &str) -> String {
+    serde_json::json!({
+        "session_id": session,
+        "cwd": "/tmp",
+        "hook_event_name": "PreToolUse",
+        "tool_name": "run_shell_command",
+        "tool_input": { "command": command },
+        "tool_use_id": "call_01"
+    })
+    .to_string()
+}
+
+#[test]
+fn hook_qwen_denies_kill_of_a_foreign_session_live_lease() {
+    let _ports = lock_test_ports();
+    let dir = tempfile::tempdir().unwrap();
+    let own_pid = std::process::id();
+    let port = claim_live_lease(dir.path(), own_pid, Some("other-session"));
+
+    cmd(dir.path())
+        .args(["hook", "qwen"])
+        .write_stdin(qwen_input(&format!("kill {own_pid}"), "my-session"))
+        .assert()
+        .success()
+        .stdout(predicate::str::contains(r#""permissionDecision":"deny""#))
+        .stdout(predicate::str::contains(port.to_string()));
+}
+
+#[test]
+fn hook_qwen_allows_kill_of_an_own_session_live_lease() {
+    let dir = tempfile::tempdir().unwrap();
+    let own_pid = std::process::id();
+    cmd(dir.path())
+        .args([
+            "claim",
+            "3000",
+            "--tag",
+            "dev-server",
+            "--pid",
+            &own_pid.to_string(),
+            "--session",
+            "shared-session",
+        ])
+        .assert()
+        .success();
+
+    cmd(dir.path())
+        .args(["hook", "qwen"])
+        .write_stdin(qwen_input(&format!("kill {own_pid}"), "shared-session"))
+        .assert()
+        .success()
+        .stdout(predicate::str::is_empty());
+}
+
+#[test]
+fn init_qwen_prints_the_settings_snippet() {
+    let dir = tempfile::tempdir().unwrap();
+    cmd(dir.path())
+        .args(["init", "qwen"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("portzilla hook qwen"))
+        .stdout(predicate::str::contains("run_shell_command"))
+        .stderr(predicate::str::contains(".qwen/settings.json"));
+}
+
 // ---- guard ----
 //
 // These tests spawn the real binary with `guard -- <fake script>` instead of
