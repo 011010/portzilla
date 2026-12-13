@@ -37,10 +37,10 @@ pub fn handle_with_policy(
 ) -> claude_code::HookOutcome {
     let normalized = match serde_json::from_str::<serde_json::Value>(raw_input) {
         Ok(mut value) => {
-            if value.get("session_id").is_none() {
-                if let Some(conversation) = value.get("conversation_id").cloned() {
-                    value["session_id"] = conversation;
-                }
+            if value.get("session_id").is_none()
+                && let Some(conversation) = value.get("conversation_id").cloned()
+            {
+                value["session_id"] = conversation;
             }
             if let Some(tool) = value.get("tool_name").and_then(|tool| tool.as_str()) {
                 let mapped = normalize_tool_name(tool);

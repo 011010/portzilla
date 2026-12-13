@@ -9,7 +9,6 @@
 use assert_cmd::Command;
 use predicates::prelude::*;
 use serde_json::Value;
-use std::process::Command as StdCommand;
 
 fn cmd(data_dir: &std::path::Path) -> Command {
     let mut cmd = Command::cargo_bin("portzilla").unwrap();
