@@ -12,6 +12,7 @@ mod guard;
 mod guard_cmd;
 mod hook_common;
 mod intent;
+mod junie;
 mod kimi;
 mod lease;
 mod mcp;
@@ -496,6 +497,12 @@ enum HookHarness {
     /// stderr blocks, exit 0 allows).
     #[command(name = "goose")]
     Goose,
+    /// Run as a Junie (JetBrains CLI) `PreToolUse` hook: reads the payload
+    /// JSON from stdin, evaluates the shell command, and writes Junie's
+    /// decision JSON (`{decision, reason, additionalContext}`) to stdout.
+    /// Always exits 0; a deny is the JSON decision.
+    #[command(name = "junie")]
+    Junie,
 }
 
 #[derive(Subcommand)]
@@ -544,6 +551,9 @@ enum InitHarness {
     /// Print the goose plugin hooks.json + plugin.json and where to put them.
     #[command(name = "goose")]
     Goose,
+    /// Print the ~/.junie/config.json hooks fragment.
+    #[command(name = "junie")]
+    Junie,
     /// Print the `portzilla` agent skill (`SKILL.md`) for running dev
     /// servers under `portzilla run`: stdout is the skill file verbatim.
     Skill,
@@ -689,6 +699,7 @@ fn run() -> Result<(), RunError> {
             InitHarness::Crush => print_init_crush(),
             InitHarness::Copilot => print_init_copilot(),
             InitHarness::Goose => print_init_goose(),
+            InitHarness::Junie => print_init_junie(),
             InitHarness::Skill => print_init_skill(),
             InitHarness::Windsurf => print_init_windsurf(),
         },
@@ -711,6 +722,7 @@ fn run() -> Result<(), RunError> {
             HookHarness::Crush => run_hook_crush(),
             HookHarness::Copilot => run_hook_copilot(),
             HookHarness::Goose => run_hook_goose(),
+            HookHarness::Junie => run_hook_junie(),
         },
 
         // `guard` either execs the given command (never returns on unix
@@ -1876,6 +1888,74 @@ fn run_hook_goose() {
     }
 }
 
+/// Runs the Junie `PreToolUse` hook. The deny is Junie's decision JSON, so
+/// the exit code is always 0 and only the printed decision matters.
+fn run_hook_junie() {
+    let fail_closed = fail_closed_mode();
+    let raw_input = match read_hook_stdin(HOOK_STDIN_LIMIT) {
+        Ok(input) => input,
+        Err(cause) => {
+            if fail_closed {
+                println!(
+                    "{}",
+                    junie::fail_closed_response(&fail_closed_reason(&cause))
+                );
+                return;
+            }
+            eprintln!("portzilla hook junie: {cause}, failing open (allow)");
+            return;
+        }
+    };
+
+    let leases = match Store::open(None).and_then(|store| store.list()) {
+        Ok(leases) => leases,
+        Err(err) => {
+            if fail_closed {
+                println!(
+                    "{}",
+                    junie::fail_closed_response(&fail_closed_reason(&format!("{err:#}")))
+                );
+                return;
+            }
+            eprintln!(
+                "portzilla hook junie: failed to read the lease store, failing open (allow): {err:#}"
+            );
+            Vec::new()
+        }
+    };
+
+    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        junie::handle_with_policy(&raw_input, &leases, &SystemPidChecker, fail_closed)
+    }));
+
+    match result {
+        Ok(outcome) => {
+            persist_hook_evidence(outcome.audit, audit::AuditHarness::Junie);
+            if let Some(text) = outcome.stdout_text {
+                println!("{text}");
+            }
+            if let Some(note) = outcome.stderr_note {
+                eprintln!("{note}");
+            }
+        }
+        Err(_) => {
+            if fail_closed {
+                println!(
+                    "{}",
+                    junie::fail_closed_response(&fail_closed_reason(
+                        "internal error while evaluating the command",
+                    ))
+                );
+                return;
+            }
+            eprintln!(
+                "portzilla hook junie: internal error while evaluating the command, failing open \
+                 (allow)"
+            );
+        }
+    }
+}
+
 /// Runs the Cursor `beforeShellExecution` hook. Same fail-open boundary as
 /// [`run_hook_claude_code`], adapted to Cursor's shape: it always prints an
 /// explicit JSON response (Cursor's own reference examples never rely on
@@ -2912,6 +2992,24 @@ fn print_init_goose() {
     eprintln!();
     eprintln!("Own-lease recognition works: Goose exposes AGENT_SESSION_ID to the shell");
     eprintln!("commands of its Developer extension, so claim with --session \"$AGENT_SESSION_ID\".");
+}
+
+fn print_init_junie() {
+    eprintln!("Add the following to your Junie CLI config (~/.junie/config.json) to register");
+    eprintln!("portzilla's kill-guard as a PreToolUse hook on shell tools:");
+    eprintln!();
+    println!("{}", junie::CONFIG_SNIPPET);
+    eprintln!();
+    eprintln!("If you already have a \"hooks\" object, merge the entry into it. Project-local");
+    eprintln!("hooks in <project>/.junie/config.json are ignored by default; pass the file with");
+    eprintln!("--config-location if you want them loaded.");
+    eprintln!();
+    eprintln!("portzilla must be on PATH as `portzilla`. Verify with: portzilla --version");
+    eprintln!();
+    eprintln!("A foreign-lease deny is delivered as decision JSON, so the reason reaches the");
+    eprintln!("model. A warn reaches it through additionalContext. To fail closed on hook");
+    eprintln!("errors, set \"blockOnError\": true in the hook entry and export");
+    eprintln!("PORTZILLA_FAIL_CLOSED=1.");
 }
 
 fn print_init_windsurf() {

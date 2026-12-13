@@ -130,6 +130,14 @@ $ portzilla init goose
 
 prints the two files for a goose hook plugin: `plugin.json` and `hooks/hooks.json`, to place under `~/.agents/plugins/portzilla/` (user) or `.agents/plugins/portzilla/` (project). The rule matches `^shell$` and runs `portzilla hook goose`; exit 2 with stderr blocks the call. `on_failure` defaults to `allow`, matching Portzilla's fail-open default. Own-lease recognition works: Goose exposes `AGENT_SESSION_ID` to the shell commands of its Developer extension.
 
+### Junie (JetBrains CLI)
+
+```console
+$ portzilla init junie
+```
+
+prints the `~/.junie/config.json` fragment registering `portzilla hook junie` on `PreToolUse` for `Bash|powershell`. A deny is rendered as Junie's decision JSON (`decision: "deny"` + `reason`, which the model receives), and a warn rides `additionalContext`, which Junie adds to the model context. The adapter always exits 0. Project-local hooks are ignored by default; pass them with `--config-location` if you want them. Own-lease recognition is not available: the shell environment is not documented to carry the session id.
+
 ### Kimi Code CLI
 
 ```console
