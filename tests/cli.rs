@@ -2489,6 +2489,46 @@ fn init_factory_and_augment_print_their_snippets() {
         .stderr(predicate::str::contains(".augment/settings.json"));
 }
 
+// ---- kiro ----
+
+#[test]
+fn hook_kiro_denies_kill_of_a_foreign_session_live_lease() {
+    let _ports = lock_test_ports();
+    let dir = tempfile::tempdir().unwrap();
+    let own_pid = std::process::id();
+    let port = claim_live_lease(dir.path(), own_pid, Some("other-session"));
+    let payload = serde_json::json!({
+        "hook_event_name": "PreToolUse",
+        "cwd": "/tmp",
+        "session_id": "my-session",
+        "tool_name": "execute_bash",
+        "tool_input": { "command": format!("kill {own_pid}") }
+    })
+    .to_string();
+
+    cmd(dir.path())
+        .args(["hook", "kiro"])
+        .write_stdin(payload)
+        .assert()
+        .code(2)
+        .stdout(predicate::str::is_empty())
+        .stderr(
+            predicate::str::contains(port.to_string()).and(predicate::str::contains("dev-server")),
+        );
+}
+
+#[test]
+fn init_kiro_prints_the_hook_file() {
+    let dir = tempfile::tempdir().unwrap();
+    cmd(dir.path())
+        .args(["init", "kiro"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("portzilla hook kiro"))
+        .stdout(predicate::str::contains(r#""trigger": "PreToolUse""#))
+        .stderr(predicate::str::contains(".kiro/hooks"));
+}
+
 // ---- guard ----
 //
 // These tests spawn the real binary with `guard -- <fake script>` instead of

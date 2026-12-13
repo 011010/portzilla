@@ -78,6 +78,7 @@ pub(crate) enum AuditHarness {
     Junie,
     Factory,
     Augment,
+    Kiro,
     Generic,
 }
 
@@ -527,6 +528,7 @@ mod tests {
             AuditHarness::Junie,
             AuditHarness::Factory,
             AuditHarness::Augment,
+            AuditHarness::Kiro,
             AuditHarness::Generic,
         ];
         for source in sources {
