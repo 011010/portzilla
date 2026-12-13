@@ -162,6 +162,14 @@ $ portzilla init kiro
 
 prints a `.kiro/hooks/portzilla.json` hook file (global `~/.kiro/hooks/` in CLI V3) with `trigger: "PreToolUse"`, the `shell` category matcher and a command action running `portzilla hook kiro`. Kiro passes the session context as JSON on stdin and exit 2 blocks the tool call. Own-lease recognition is not available: no variable exposing the session id to the agent's shell commands is documented.
 
+### Kilo Code
+
+```console
+$ portzilla init kilo
+```
+
+prints the full source of a Kilo plugin shim to save as `.kilo/plugin/portzilla.ts` (project) or `~/.config/kilo/plugin/portzilla.ts` (user). Kilo's plugin API is the OpenCode plugin API: `tool.execute.before` can mutate arguments or throw to block, `tool.execute.after` can rewrite the result, and `shell.env` injects environment variables. The shim shells out to `portzilla hook kilo`; a deny throws with the reason, and a warn is appended to the tool result. Own-lease recognition works when claims use the `sessionID` the shim forwards.
+
 ### Kimi Code CLI
 
 ```console

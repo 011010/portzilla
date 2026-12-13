@@ -15,6 +15,7 @@ mod guard_cmd;
 mod hook_common;
 mod intent;
 mod junie;
+mod kilo;
 mod kimi;
 mod kiro;
 mod lease;
@@ -521,6 +522,12 @@ enum HookHarness {
     /// codes (exit 2 + stderr blocks, exit 0 allows).
     #[command(name = "kiro")]
     Kiro,
+    /// Run the binary side of Kilo Code's kill-guard: called by the Kilo
+    /// plugin shim (printed by `portzilla init kilo`), reads the shim's
+    /// verdict-request JSON from stdin, evaluates it, and writes the verdict
+    /// JSON to stdout. Always exits 0; the verdict is the JSON.
+    #[command(name = "kilo")]
+    Kilo,
 }
 
 #[derive(Subcommand)]
@@ -581,6 +588,9 @@ enum InitHarness {
     /// Print the .kiro/hooks/portzilla.json hook file.
     #[command(name = "kiro")]
     Kiro,
+    /// Print the full source of the Kilo plugin shim and where to save it.
+    #[command(name = "kilo")]
+    Kilo,
     /// Print the `portzilla` agent skill (`SKILL.md`) for running dev
     /// servers under `portzilla run`: stdout is the skill file verbatim.
     Skill,
@@ -730,6 +740,7 @@ fn run() -> Result<(), RunError> {
             InitHarness::Factory => print_init_factory(),
             InitHarness::Augment => print_init_augment(),
             InitHarness::Kiro => print_init_kiro(),
+            InitHarness::Kilo => print_init_kilo(),
             InitHarness::Skill => print_init_skill(),
             InitHarness::Windsurf => print_init_windsurf(),
         },
@@ -756,6 +767,7 @@ fn run() -> Result<(), RunError> {
             HookHarness::Factory => run_hook_factory(),
             HookHarness::Augment => run_hook_augment(),
             HookHarness::Kiro => run_hook_kiro(),
+            HookHarness::Kilo => run_hook_kilo(),
         },
 
         // `guard` either execs the given command (never returns on unix
@@ -2216,6 +2228,74 @@ fn run_hook_kiro() {
     }
 }
 
+/// Runs the binary side of Kilo Code's kill-guard, called by the plugin shim.
+/// Same failure boundary as [`run_hook_opencode`].
+fn run_hook_kilo() {
+    let fail_closed = fail_closed_mode();
+    let raw_input = match read_hook_stdin(HOOK_STDIN_LIMIT) {
+        Ok(input) => input,
+        Err(cause) => {
+            if fail_closed {
+                println!(
+                    "{}",
+                    kilo::fail_closed_response(&fail_closed_reason(&cause))
+                );
+                return;
+            }
+            eprintln!("portzilla hook kilo: {cause}, failing open (allow)");
+            println!(r#"{{"action":"allow"}}"#);
+            return;
+        }
+    };
+
+    let leases = match Store::open(None).and_then(|store| store.list()) {
+        Ok(leases) => leases,
+        Err(err) => {
+            if fail_closed {
+                println!(
+                    "{}",
+                    kilo::fail_closed_response(&fail_closed_reason(&format!("{err:#}")))
+                );
+                return;
+            }
+            eprintln!(
+                "portzilla hook kilo: failed to read the lease store, failing open (allow): {err:#}"
+            );
+            Vec::new()
+        }
+    };
+
+    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        kilo::handle_with_policy(&raw_input, &leases, &SystemPidChecker, fail_closed)
+    }));
+
+    match result {
+        Ok(outcome) => {
+            persist_hook_evidence(outcome.audit, audit::AuditHarness::Kilo);
+            println!("{}", outcome.stdout_json);
+            if let Some(note) = outcome.stderr_note {
+                eprintln!("{note}");
+            }
+        }
+        Err(_) => {
+            if fail_closed {
+                println!(
+                    "{}",
+                    kilo::fail_closed_response(&fail_closed_reason(
+                        "internal error while evaluating the command",
+                    ))
+                );
+                return;
+            }
+            eprintln!(
+                "portzilla hook kilo: internal error while evaluating the command, failing open \
+                 (allow)"
+            );
+            println!(r#"{{"action":"allow"}}"#);
+        }
+    }
+}
+
 /// Runs the Cursor `beforeShellExecution` hook. Same fail-open boundary as
 /// [`run_hook_claude_code`], adapted to Cursor's shape: it always prints an
 /// explicit JSON response (Cursor's own reference examples never rely on
@@ -3313,6 +3393,18 @@ fn print_init_kiro() {
     eprintln!("Note: own-lease recognition is not available because no variable exposing");
     eprintln!("the session id to the agent's shell commands is documented; foreign-lease");
     eprintln!("protection works fully.");
+}
+
+fn print_init_kilo() {
+    eprintln!("portzilla's guard for Kilo Code is a plugin shim, because Kilo plugins run");
+    eprintln!("in-process as TypeScript/JavaScript modules. Save the file below as:");
+    eprintln!();
+    eprintln!("  .kilo/plugin/portzilla.ts             (project level)");
+    eprintln!("  ~/.config/kilo/plugin/portzilla.ts    (user level)");
+    eprintln!();
+    println!("{}", kilo::PLUGIN_SNIPPET);
+    eprintln!();
+    eprintln!("portzilla must be on PATH as `portzilla`. Verify with: portzilla --version");
 }
 
 fn print_init_windsurf() {

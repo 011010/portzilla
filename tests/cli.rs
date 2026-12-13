@@ -2529,6 +2529,40 @@ fn init_kiro_prints_the_hook_file() {
         .stderr(predicate::str::contains(".kiro/hooks"));
 }
 
+// ---- kilo ----
+
+#[test]
+fn hook_kilo_denies_kill_of_a_foreign_session_live_lease() {
+    let _ports = lock_test_ports();
+    let dir = tempfile::tempdir().unwrap();
+    let own_pid = std::process::id();
+    claim_live_lease(dir.path(), own_pid, Some("other-session"));
+    let payload = serde_json::json!({
+        "session_id": "my-session",
+        "command": format!("kill {own_pid}")
+    })
+    .to_string();
+
+    cmd(dir.path())
+        .args(["hook", "kilo"])
+        .write_stdin(payload)
+        .assert()
+        .success()
+        .stdout(predicate::str::contains(r#""action":"deny""#));
+}
+
+#[test]
+fn init_kilo_prints_the_plugin_snippet() {
+    let dir = tempfile::tempdir().unwrap();
+    cmd(dir.path())
+        .args(["init", "kilo"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains(r#"export default { id: "portzilla", server }"#))
+        .stdout(predicate::str::contains(r#"["portzilla", "hook", "kilo"]"#))
+        .stderr(predicate::str::contains(".kilo/plugin"));
+}
+
 // ---- guard ----
 //
 // These tests spawn the real binary with `guard -- <fake script>` instead of
