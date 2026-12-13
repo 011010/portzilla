@@ -2371,6 +2371,58 @@ fn init_goose_prints_the_plugin_files() {
         .stderr(predicate::str::contains(".agents/plugins"));
 }
 
+// ---- junie ----
+
+fn junie_input(command: &str, session: &str) -> String {
+    serde_json::json!({
+        "hook_event_name": "PreToolUse",
+        "session_id": session,
+        "tool_name": "Bash",
+        "tool_input": { "command": command, "run_in_background": false, "timeout": 30 }
+    })
+    .to_string()
+}
+
+#[test]
+fn hook_junie_denies_kill_of_a_foreign_session_live_lease() {
+    let _ports = lock_test_ports();
+    let dir = tempfile::tempdir().unwrap();
+    let own_pid = std::process::id();
+    let port = claim_live_lease(dir.path(), own_pid, Some("other-session"));
+
+    cmd(dir.path())
+        .args(["hook", "junie"])
+        .write_stdin(junie_input(&format!("kill {own_pid}"), "my-session"))
+        .assert()
+        .success()
+        .stdout(predicate::str::contains(r#""decision":"deny""#))
+        .stdout(predicate::str::contains(port.to_string()));
+}
+
+#[test]
+fn hook_junie_warn_reaches_the_model_as_additional_context() {
+    let dir = tempfile::tempdir().unwrap();
+    cmd(dir.path())
+        .args(["hook", "junie"])
+        .write_stdin(junie_input("pkill node", "abc123"))
+        .assert()
+        .success()
+        .stdout(predicate::str::contains(r#""additionalContext""#))
+        .stdout(predicate::str::contains("node"));
+}
+
+#[test]
+fn init_junie_prints_the_config_snippet() {
+    let dir = tempfile::tempdir().unwrap();
+    cmd(dir.path())
+        .args(["init", "junie"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("portzilla hook junie"))
+        .stdout(predicate::str::contains(r#""matcher": "Bash|powershell""#))
+        .stderr(predicate::str::contains(".junie/config.json"));
+}
+
 // ---- guard ----
 //
 // These tests spawn the real binary with `guard -- <fake script>` instead of
