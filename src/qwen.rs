@@ -64,7 +64,8 @@ pub fn handle_with_policy(
     let mut outcome =
         claude_code::handle_with_policy(&normalized, leases, checker, intents, fail_closed);
     if let Some(note) = outcome.stderr_note.take() {
-        outcome.stderr_note = Some(note.replace("portzilla hook claude-code", "portzilla hook qwen"));
+        outcome.stderr_note =
+            Some(note.replace("portzilla hook claude-code", "portzilla hook qwen"));
     }
     outcome
 }
@@ -118,8 +119,13 @@ mod tests {
     #[test]
     fn run_shell_command_is_normalized_and_denied_on_a_foreign_live_lease() {
         let leases = vec![lease(3000, 1234, "dev-server")];
-        let outcome =
-            handle_with_policy(&shell_input("kill 1234"), &leases, &AlwaysAlive, None, false);
+        let outcome = handle_with_policy(
+            &shell_input("kill 1234"),
+            &leases,
+            &AlwaysAlive,
+            None,
+            false,
+        );
 
         let json: serde_json::Value =
             serde_json::from_str(outcome.stdout_json.as_deref().unwrap()).unwrap();
@@ -135,8 +141,13 @@ mod tests {
     #[test]
     fn run_shell_command_with_no_lease_is_allowed_silently() {
         let leases: Vec<Lease> = vec![];
-        let outcome =
-            handle_with_policy(&shell_input("kill 9999"), &leases, &AlwaysAlive, None, false);
+        let outcome = handle_with_policy(
+            &shell_input("kill 9999"),
+            &leases,
+            &AlwaysAlive,
+            None,
+            false,
+        );
 
         assert!(outcome.stdout_json.is_none());
         assert!(outcome.stderr_note.is_none());

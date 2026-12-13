@@ -105,7 +105,9 @@ impl CopilotInput {
     }
 
     fn tool(&self) -> Option<&str> {
-        self.tool_name.as_deref().or(self.tool_name_camel.as_deref())
+        self.tool_name
+            .as_deref()
+            .or(self.tool_name_camel.as_deref())
     }
 
     /// The shell command, wherever the dialect put it: `tool_input.command`

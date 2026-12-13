@@ -78,7 +78,9 @@ fn failure_outcome(fail_closed: bool, message: &str) -> HookOutcome {
     }
     HookOutcome {
         stdout_json: verdict_json("allow", None),
-        stderr_note: Some(format!("portzilla hook pi: {message}, failing open (allow)")),
+        stderr_note: Some(format!(
+            "portzilla hook pi: {message}, failing open (allow)"
+        )),
         audit: None,
     }
 }

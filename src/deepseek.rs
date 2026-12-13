@@ -69,11 +69,13 @@ pub fn handle_with_policy(
         Err(_) => raw_input.to_string(),
     };
 
-    let mut outcome = claude_code::handle_with_policy(&normalized, leases, checker, intents, fail_closed);
+    let mut outcome =
+        claude_code::handle_with_policy(&normalized, leases, checker, intents, fail_closed);
     // The shared adapter names its own harness in diagnostics; the user ran
     // the DeepSeek hook, so say so.
     if let Some(note) = outcome.stderr_note.take() {
-        outcome.stderr_note = Some(note.replace("portzilla hook claude-code", "portzilla hook deepseek"));
+        outcome.stderr_note =
+            Some(note.replace("portzilla hook claude-code", "portzilla hook deepseek"));
     }
     outcome
 }

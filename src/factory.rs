@@ -102,7 +102,13 @@ mod tests {
     #[test]
     fn execute_is_normalized_and_denied_on_a_foreign_live_lease() {
         let leases = vec![lease(3000, 1234, "dev-server")];
-        let outcome = handle_with_policy(&execute_input("kill 1234"), &leases, &AlwaysAlive, None, false);
+        let outcome = handle_with_policy(
+            &execute_input("kill 1234"),
+            &leases,
+            &AlwaysAlive,
+            None,
+            false,
+        );
 
         let json: serde_json::Value =
             serde_json::from_str(outcome.stdout_json.as_deref().unwrap()).unwrap();
@@ -112,7 +118,13 @@ mod tests {
     #[test]
     fn execute_with_no_lease_is_allowed_silently() {
         let leases: Vec<Lease> = vec![];
-        let outcome = handle_with_policy(&execute_input("kill 9999"), &leases, &AlwaysAlive, None, false);
+        let outcome = handle_with_policy(
+            &execute_input("kill 9999"),
+            &leases,
+            &AlwaysAlive,
+            None,
+            false,
+        );
         assert!(outcome.stdout_json.is_none());
         assert!(outcome.stderr_note.is_none());
     }

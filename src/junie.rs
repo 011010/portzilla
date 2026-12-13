@@ -46,10 +46,7 @@ struct DecisionResponse {
     decision: &'static str,
     #[serde(skip_serializing_if = "Option::is_none")]
     reason: Option<String>,
-    #[serde(
-        rename = "additionalContext",
-        skip_serializing_if = "Option::is_none"
-    )]
+    #[serde(rename = "additionalContext", skip_serializing_if = "Option::is_none")]
     additional_context: Option<String>,
 }
 
@@ -272,12 +269,7 @@ mod tests {
         let outcome = handle(&bash_input("pkill node"), &[], &AlwaysAlive);
         let json = json_of(&outcome);
         assert_eq!(json["decision"], "allow");
-        assert!(
-            json["additionalContext"]
-                .as_str()
-                .unwrap()
-                .contains("node")
-        );
+        assert!(json["additionalContext"].as_str().unwrap().contains("node"));
     }
 
     #[test]
