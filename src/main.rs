@@ -1,4 +1,5 @@
 mod audit;
+mod augment;
 mod claude_code;
 mod codex;
 mod copilot;
@@ -6,6 +7,7 @@ mod crush;
 mod conflict;
 mod cursor;
 mod deepseek;
+mod factory;
 mod gemini;
 mod goose;
 mod guard;
@@ -503,6 +505,16 @@ enum HookHarness {
     /// Always exits 0; a deny is the JSON decision.
     #[command(name = "junie")]
     Junie,
+    /// Run as a Factory Droid `PreToolUse` hook: reads the Claude-shaped
+    /// payload JSON from stdin (`Execute` is the shell tool), normalizes the
+    /// tool names, and writes the hook response JSON to stdout.
+    #[command(name = "factory")]
+    Factory,
+    /// Run as an Augment Code `PreToolUse` hook: reads the payload JSON from
+    /// stdin (`conversation_id` is the session field), normalizes it, and
+    /// writes the hook response JSON to stdout.
+    #[command(name = "augment")]
+    Augment,
 }
 
 #[derive(Subcommand)]
@@ -554,6 +566,12 @@ enum InitHarness {
     /// Print the ~/.junie/config.json hooks fragment.
     #[command(name = "junie")]
     Junie,
+    /// Print the Factory Droid hooks.json fragment.
+    #[command(name = "factory")]
+    Factory,
+    /// Print the Augment Code settings.json hooks fragment.
+    #[command(name = "augment")]
+    Augment,
     /// Print the `portzilla` agent skill (`SKILL.md`) for running dev
     /// servers under `portzilla run`: stdout is the skill file verbatim.
     Skill,
@@ -700,6 +718,8 @@ fn run() -> Result<(), RunError> {
             InitHarness::Copilot => print_init_copilot(),
             InitHarness::Goose => print_init_goose(),
             InitHarness::Junie => print_init_junie(),
+            InitHarness::Factory => print_init_factory(),
+            InitHarness::Augment => print_init_augment(),
             InitHarness::Skill => print_init_skill(),
             InitHarness::Windsurf => print_init_windsurf(),
         },
@@ -723,6 +743,8 @@ fn run() -> Result<(), RunError> {
             HookHarness::Copilot => run_hook_copilot(),
             HookHarness::Goose => run_hook_goose(),
             HookHarness::Junie => run_hook_junie(),
+            HookHarness::Factory => run_hook_factory(),
+            HookHarness::Augment => run_hook_augment(),
         },
 
         // `guard` either execs the given command (never returns on unix
@@ -1956,6 +1978,170 @@ fn run_hook_junie() {
     }
 }
 
+/// Runs the Factory Droid hook. Same fail-open boundary and store handling as
+/// [`run_hook_claude_code`], delegating after tool-name normalization.
+fn run_hook_factory() {
+    let fail_closed = fail_closed_mode();
+    let raw_input = match read_hook_stdin(HOOK_STDIN_LIMIT) {
+        Ok(input) => input,
+        Err(cause) => {
+            if fail_closed {
+                println!(
+                    "{}",
+                    claude_code::fail_closed_response(&fail_closed_reason(&cause))
+                );
+                return;
+            }
+            eprintln!("portzilla hook factory: {cause}, failing open (allow)");
+            return;
+        }
+    };
+
+    let leases = match Store::open(None).and_then(|store| store.list()) {
+        Ok(leases) => leases,
+        Err(err) => {
+            if fail_closed {
+                println!(
+                    "{}",
+                    claude_code::fail_closed_response(&fail_closed_reason(&format!("{err:#}")))
+                );
+                return;
+            }
+            eprintln!(
+                "portzilla hook factory: failed to read the lease store, failing open (allow): {err:#}"
+            );
+            Vec::new()
+        }
+    };
+
+    let intents = match IntentStore::open(None) {
+        Ok(store) => Some(store),
+        Err(err) => {
+            eprintln!("portzilla hook factory: failed to open the file-intent store: {err:#}");
+            None
+        }
+    };
+
+    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        factory::handle_with_policy(
+            &raw_input,
+            &leases,
+            &SystemPidChecker,
+            intents.as_ref(),
+            fail_closed,
+        )
+    }));
+
+    match result {
+        Ok(outcome) => {
+            persist_hook_evidence(outcome.audit, audit::AuditHarness::Factory);
+            if let Some(json) = outcome.stdout_json {
+                println!("{json}");
+            }
+            if let Some(note) = outcome.stderr_note {
+                eprintln!("{note}");
+            }
+        }
+        Err(_) => {
+            if fail_closed {
+                println!(
+                    "{}",
+                    claude_code::fail_closed_response(&fail_closed_reason(
+                        "internal error while evaluating the command",
+                    ))
+                );
+                return;
+            }
+            eprintln!(
+                "portzilla hook factory: internal error while evaluating the command, failing \
+                 open (allow)"
+            );
+        }
+    }
+}
+
+/// Runs the Augment Code hook. Same boundary and store handling as
+/// [`run_hook_factory`].
+fn run_hook_augment() {
+    let fail_closed = fail_closed_mode();
+    let raw_input = match read_hook_stdin(HOOK_STDIN_LIMIT) {
+        Ok(input) => input,
+        Err(cause) => {
+            if fail_closed {
+                println!(
+                    "{}",
+                    claude_code::fail_closed_response(&fail_closed_reason(&cause))
+                );
+                return;
+            }
+            eprintln!("portzilla hook augment: {cause}, failing open (allow)");
+            return;
+        }
+    };
+
+    let leases = match Store::open(None).and_then(|store| store.list()) {
+        Ok(leases) => leases,
+        Err(err) => {
+            if fail_closed {
+                println!(
+                    "{}",
+                    claude_code::fail_closed_response(&fail_closed_reason(&format!("{err:#}")))
+                );
+                return;
+            }
+            eprintln!(
+                "portzilla hook augment: failed to read the lease store, failing open (allow): {err:#}"
+            );
+            Vec::new()
+        }
+    };
+
+    let intents = match IntentStore::open(None) {
+        Ok(store) => Some(store),
+        Err(err) => {
+            eprintln!("portzilla hook augment: failed to open the file-intent store: {err:#}");
+            None
+        }
+    };
+
+    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        augment::handle_with_policy(
+            &raw_input,
+            &leases,
+            &SystemPidChecker,
+            intents.as_ref(),
+            fail_closed,
+        )
+    }));
+
+    match result {
+        Ok(outcome) => {
+            persist_hook_evidence(outcome.audit, audit::AuditHarness::Augment);
+            if let Some(json) = outcome.stdout_json {
+                println!("{json}");
+            }
+            if let Some(note) = outcome.stderr_note {
+                eprintln!("{note}");
+            }
+        }
+        Err(_) => {
+            if fail_closed {
+                println!(
+                    "{}",
+                    claude_code::fail_closed_response(&fail_closed_reason(
+                        "internal error while evaluating the command",
+                    ))
+                );
+                return;
+            }
+            eprintln!(
+                "portzilla hook augment: internal error while evaluating the command, failing \
+                 open (allow)"
+            );
+        }
+    }
+}
+
 /// Runs the Cursor `beforeShellExecution` hook. Same fail-open boundary as
 /// [`run_hook_claude_code`], adapted to Cursor's shape: it always prints an
 /// explicit JSON response (Cursor's own reference examples never rely on
@@ -3010,6 +3196,32 @@ fn print_init_junie() {
     eprintln!("model. A warn reaches it through additionalContext. To fail closed on hook");
     eprintln!("errors, set \"blockOnError\": true in the hook entry and export");
     eprintln!("PORTZILLA_FAIL_CLOSED=1.");
+}
+
+fn print_init_factory() {
+    eprintln!("Add the following to your Factory Droid hooks config (.factory/hooks.json for a");
+    eprintln!("project, or ~/.factory/hooks.json for your user) to register portzilla's");
+    eprintln!("kill-guard on the Execute shell tool:");
+    eprintln!();
+    println!("{}", factory::CONFIG_SNIPPET);
+    eprintln!();
+    eprintln!("portzilla must be on PATH as `portzilla`. Verify with: portzilla --version");
+    eprintln!();
+    eprintln!("Own-lease recognition is not available: the shell environment does not");
+    eprintln!("document the session id. Foreign-lease protection works fully.");
+}
+
+fn print_init_augment() {
+    eprintln!("Add the following to your Augment Code settings (~/.augment/settings.json for a");
+    eprintln!("user, or .augment/settings.json in the workspace) to register portzilla's");
+    eprintln!("kill-guard on the bash tool:");
+    eprintln!();
+    println!("{}", augment::CONFIG_SNIPPET);
+    eprintln!();
+    eprintln!("portzilla must be on PATH as `portzilla`. Verify with: portzilla --version");
+    eprintln!();
+    eprintln!("The adapter maps Augment's conversation_id to the session and normalizes the");
+    eprintln!("lowercase tool names before sharing the Claude-dialect logic.");
 }
 
 fn print_init_windsurf() {

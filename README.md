@@ -244,6 +244,8 @@ Recognizes `kill <pid>`, `pkill`/`killall`, `lsof -ti:<port> | xargs kill`, `fus
 | **GitHub Copilot CLI** | `preToolUse` — `portzilla hook copilot` | Yes (`permissionDecisionReason`) | No |
 | **Goose** | `PreToolUse` (Open Plugins) — `portzilla hook goose` | Yes (exit 2 stderr) | **Yes** (`$AGENT_SESSION_ID`) |
 | **Junie** (JetBrains CLI) | `PreToolUse` — `portzilla hook junie` | Yes (`reason`, warn via `additionalContext`) | No |
+| **Factory Droid** | `PreToolUse` on `Execute` — `portzilla hook factory` | Yes (`permissionDecisionReason`) | No |
+| **Augment Code** | `PreToolUse` on `bash` — `portzilla hook augment` | Yes (`permissionDecisionReason`) | No |
 | **Anything else** | `portzilla guard -- <cmd>` | N/A (exit 2) | **Yes** (`--session` / `$PORTZILLA_SESSION`) |
 
 Setup: `portzilla init <harness>` prints the snippet to add — never writes files for you. The snippet goes to stdout and the instructions to stderr, so a redirect such as `portzilla init opencode > .opencode/plugins/portzilla.js` saves exactly the file. Guard fails open by default; `PORTZILLA_FAIL_CLOSED=1` opts into fail-closed.
