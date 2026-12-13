@@ -16,6 +16,7 @@ mod hook_common;
 mod intent;
 mod junie;
 mod kimi;
+mod kiro;
 mod lease;
 mod mcp;
 mod opencode;
@@ -515,6 +516,11 @@ enum HookHarness {
     /// writes the hook response JSON to stdout.
     #[command(name = "augment")]
     Augment,
+    /// Run as a Kiro `PreToolUse` hook: reads the payload JSON from stdin,
+    /// evaluates `tool_input.command`, and signals the verdict through exit
+    /// codes (exit 2 + stderr blocks, exit 0 allows).
+    #[command(name = "kiro")]
+    Kiro,
 }
 
 #[derive(Subcommand)]
@@ -572,6 +578,9 @@ enum InitHarness {
     /// Print the Augment Code settings.json hooks fragment.
     #[command(name = "augment")]
     Augment,
+    /// Print the .kiro/hooks/portzilla.json hook file.
+    #[command(name = "kiro")]
+    Kiro,
     /// Print the `portzilla` agent skill (`SKILL.md`) for running dev
     /// servers under `portzilla run`: stdout is the skill file verbatim.
     Skill,
@@ -720,6 +729,7 @@ fn run() -> Result<(), RunError> {
             InitHarness::Junie => print_init_junie(),
             InitHarness::Factory => print_init_factory(),
             InitHarness::Augment => print_init_augment(),
+            InitHarness::Kiro => print_init_kiro(),
             InitHarness::Skill => print_init_skill(),
             InitHarness::Windsurf => print_init_windsurf(),
         },
@@ -745,6 +755,7 @@ fn run() -> Result<(), RunError> {
             HookHarness::Junie => run_hook_junie(),
             HookHarness::Factory => run_hook_factory(),
             HookHarness::Augment => run_hook_augment(),
+            HookHarness::Kiro => run_hook_kiro(),
         },
 
         // `guard` either execs the given command (never returns on unix
@@ -2142,6 +2153,69 @@ fn run_hook_augment() {
     }
 }
 
+/// Runs the Kiro `PreToolUse` hook. Exit-code driven like Windsurf: exit 2 +
+/// stderr blocks, exit 0 allows.
+fn run_hook_kiro() {
+    let fail_closed = fail_closed_mode();
+    let raw_input = match read_hook_stdin(HOOK_STDIN_LIMIT) {
+        Ok(input) => input,
+        Err(cause) => {
+            if fail_closed {
+                eprintln!("{}", fail_closed_reason(&cause));
+                std::process::exit(2);
+            }
+            eprintln!("portzilla hook kiro: {cause}, failing open (allow)");
+            return;
+        }
+    };
+
+    let leases = match Store::open(None).and_then(|store| store.list()) {
+        Ok(leases) => leases,
+        Err(err) => {
+            if fail_closed {
+                eprintln!("{}", fail_closed_reason(&format!("{err:#}")));
+                std::process::exit(2);
+            }
+            eprintln!(
+                "portzilla hook kiro: failed to read the lease store, failing open (allow): {err:#}"
+            );
+            Vec::new()
+        }
+    };
+
+    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        kiro::handle_with_policy(&raw_input, &leases, &SystemPidChecker, fail_closed)
+    }));
+
+    match result {
+        Ok(outcome) => {
+            persist_hook_evidence(outcome.audit, audit::AuditHarness::Kiro);
+            if let Some(text) = outcome.stdout_text {
+                println!("{text}");
+            }
+            if let Some(note) = outcome.stderr_note {
+                eprintln!("{note}");
+            }
+            if outcome.exit_code != 0 {
+                std::process::exit(outcome.exit_code);
+            }
+        }
+        Err(_) => {
+            if fail_closed {
+                eprintln!(
+                    "{}",
+                    fail_closed_reason("internal error while evaluating the command")
+                );
+                std::process::exit(2);
+            }
+            eprintln!(
+                "portzilla hook kiro: internal error while evaluating the command, failing open \
+                 (allow)"
+            );
+        }
+    }
+}
+
 /// Runs the Cursor `beforeShellExecution` hook. Same fail-open boundary as
 /// [`run_hook_claude_code`], adapted to Cursor's shape: it always prints an
 /// explicit JSON response (Cursor's own reference examples never rely on
@@ -3222,6 +3296,23 @@ fn print_init_augment() {
     eprintln!();
     eprintln!("The adapter maps Augment's conversation_id to the session and normalizes the");
     eprintln!("lowercase tool names before sharing the Claude-dialect logic.");
+}
+
+fn print_init_kiro() {
+    eprintln!("Save the following as .kiro/hooks/portzilla.json in your project (or");
+    eprintln!("~/.kiro/hooks/portzilla.json for every workspace in CLI V3) to register");
+    eprintln!("portzilla's kill-guard as a PreToolUse hook on shell tools:");
+    eprintln!();
+    println!("{}", kiro::CONFIG_SNIPPET);
+    eprintln!();
+    eprintln!("Kiro hooks activate automatically when a session starts. The command");
+    eprintln!("receives the session context as JSON on stdin.");
+    eprintln!();
+    eprintln!("portzilla must be on PATH as `portzilla`. Verify with: portzilla --version");
+    eprintln!();
+    eprintln!("Note: own-lease recognition is not available because no variable exposing");
+    eprintln!("the session id to the agent's shell commands is documented; foreign-lease");
+    eprintln!("protection works fully.");
 }
 
 fn print_init_windsurf() {

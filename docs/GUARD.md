@@ -154,6 +154,14 @@ $ portzilla init augment
 
 prints the `settings.json` fragment (`~/.augment/` or `.augment/` in the workspace) registering `portzilla hook augment` on `bash`. Augment's payload carries `conversation_id` instead of `session_id`; the adapter renames it and normalizes the lowercase tool names before sharing the Claude-dialect logic. Own-lease recognition is not claimed: the conversation id is documented for the hook environment, not for the agent's shell commands.
 
+### Kiro
+
+```console
+$ portzilla init kiro
+```
+
+prints a `.kiro/hooks/portzilla.json` hook file (global `~/.kiro/hooks/` in CLI V3) with `trigger: "PreToolUse"`, the `shell` category matcher and a command action running `portzilla hook kiro`. Kiro passes the session context as JSON on stdin and exit 2 blocks the tool call. Own-lease recognition is not available: no variable exposing the session id to the agent's shell commands is documented.
+
 ### Kimi Code CLI
 
 ```console
