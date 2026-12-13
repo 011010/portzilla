@@ -2004,6 +2004,146 @@ fn init_windsurf_prints_the_hooks_json_snippet() {
         .stderr(predicate::str::contains(".windsurf/hooks.json"));
 }
 
+// ---- pi ----
+
+fn pi_input(command: &str, session: &str) -> String {
+    serde_json::json!({ "session_id": session, "command": command }).to_string()
+}
+
+#[test]
+fn hook_pi_denies_kill_of_a_foreign_session_live_lease() {
+    let _ports = lock_test_ports();
+    let dir = tempfile::tempdir().unwrap();
+    let own_pid = std::process::id();
+    let port = claim_live_lease(dir.path(), own_pid, Some("other-session"));
+
+    cmd(dir.path())
+        .args(["hook", "pi"])
+        .write_stdin(pi_input(&format!("kill {own_pid}"), "my-session"))
+        .assert()
+        .success()
+        .stdout(predicate::str::contains(r#""action":"deny""#))
+        .stdout(predicate::str::contains(port.to_string()));
+}
+
+#[test]
+fn hook_pi_allows_kill_of_an_own_session_live_lease() {
+    let dir = tempfile::tempdir().unwrap();
+    let own_pid = std::process::id();
+    cmd(dir.path())
+        .args([
+            "claim",
+            "3000",
+            "--tag",
+            "dev-server",
+            "--pid",
+            &own_pid.to_string(),
+            "--session",
+            "shared-session",
+        ])
+        .assert()
+        .success();
+
+    cmd(dir.path())
+        .args(["hook", "pi"])
+        .write_stdin(pi_input(&format!("kill {own_pid}"), "shared-session"))
+        .assert()
+        .success()
+        .stdout(predicate::str::contains(r#""action":"allow""#));
+}
+
+#[test]
+fn hook_pi_malformed_json_fails_open_with_allow_action() {
+    let dir = tempfile::tempdir().unwrap();
+    cmd(dir.path())
+        .args(["hook", "pi"])
+        .write_stdin("{ not valid json")
+        .assert()
+        .success()
+        .stdout(predicate::str::contains(r#""action":"allow""#))
+        .stderr(predicate::str::contains("failing open"));
+}
+
+#[test]
+fn init_pi_prints_the_extension_snippet() {
+    let dir = tempfile::tempdir().unwrap();
+    cmd(dir.path())
+        .args(["init", "pi"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains(
+            "export default function (pi: ExtensionAPI)",
+        ))
+        .stdout(predicate::str::contains(r#"["hook", "pi"]"#))
+        .stderr(predicate::str::contains(".pi/extensions"));
+}
+
+// ---- deepseek ----
+
+fn deepseek_input(command: &str, session: &str) -> String {
+    serde_json::json!({
+        "session_id": session,
+        "hook_event_name": "PreToolUse",
+        "tool_name": "bash",
+        "tool_input": { "command": command }
+    })
+    .to_string()
+}
+
+#[test]
+fn hook_deepseek_denies_kill_of_a_foreign_session_live_lease() {
+    let _ports = lock_test_ports();
+    let dir = tempfile::tempdir().unwrap();
+    let own_pid = std::process::id();
+    let port = claim_live_lease(dir.path(), own_pid, Some("other-session"));
+
+    cmd(dir.path())
+        .args(["hook", "deepseek"])
+        .write_stdin(deepseek_input(&format!("kill {own_pid}"), "my-session"))
+        .assert()
+        .success()
+        .stdout(predicate::str::contains(r#""permissionDecision":"deny""#))
+        .stdout(predicate::str::contains(port.to_string()));
+}
+
+#[test]
+fn hook_deepseek_allows_kill_of_an_own_session_live_lease() {
+    let dir = tempfile::tempdir().unwrap();
+    let own_pid = std::process::id();
+    cmd(dir.path())
+        .args([
+            "claim",
+            "3000",
+            "--tag",
+            "dev-server",
+            "--pid",
+            &own_pid.to_string(),
+            "--session",
+            "shared-session",
+        ])
+        .assert()
+        .success();
+
+    cmd(dir.path())
+        .args(["hook", "deepseek"])
+        .write_stdin(deepseek_input(&format!("kill {own_pid}"), "shared-session"))
+        .assert()
+        .success()
+        .stdout(predicate::str::is_empty());
+}
+
+#[test]
+fn init_deepseek_prints_the_hooks_snippet_and_the_bridge_instructions() {
+    let dir = tempfile::tempdir().unwrap();
+    cmd(dir.path())
+        .args(["init", "deepseek"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("portzilla hook deepseek"))
+        .stdout(predicate::str::contains(r#""matcher": "bash|write|edit""#))
+        .stderr(predicate::str::contains("cordis.patch.yml"));
+}
+
 // ---- guard ----
 //
 // These tests spawn the real binary with `guard -- <fake script>` instead of
