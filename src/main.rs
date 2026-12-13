@@ -14,6 +14,7 @@ mod lease;
 mod mcp;
 mod opencode;
 mod pi;
+mod qwen;
 mod slot;
 mod slot_config;
 mod slot_runtime;
@@ -466,6 +467,13 @@ enum HookHarness {
     /// `PORTZILLA_FAIL_CLOSED=1` produces a deny verdict.
     #[command(name = "pi")]
     Pi,
+    /// Run as a Qwen Code `PreToolUse`/`PostToolUse` hook: reads the
+    /// Claude-shaped payload JSON from stdin (the shell tool is named
+    /// `run_shell_command`), normalizes the tool names, and writes the
+    /// hook response JSON to stdout. By default, portzilla-side errors fail
+    /// open; `PORTZILLA_FAIL_CLOSED=1` enables fail-closed behavior.
+    #[command(name = "qwen")]
+    Qwen,
 }
 
 #[derive(Subcommand)]
@@ -502,6 +510,9 @@ enum InitHarness {
     /// handler shells out to `portzilla hook pi`), plus where to save it.
     #[command(name = "pi")]
     Pi,
+    /// Print the settings.json snippet for Qwen Code and where to save it.
+    #[command(name = "qwen")]
+    Qwen,
     /// Print the `portzilla` agent skill (`SKILL.md`) for running dev
     /// servers under `portzilla run`: stdout is the skill file verbatim.
     Skill,
@@ -643,6 +654,7 @@ fn run() -> Result<(), RunError> {
             InitHarness::OpenCode => print_init_opencode(),
             InitHarness::DeepSeek => print_init_deepseek(),
             InitHarness::Pi => print_init_pi(),
+            InitHarness::Qwen => print_init_qwen(),
             InitHarness::Skill => print_init_skill(),
             InitHarness::Windsurf => print_init_windsurf(),
         },
@@ -661,6 +673,7 @@ fn run() -> Result<(), RunError> {
             HookHarness::Windsurf => run_hook_windsurf(),
             HookHarness::DeepSeek => run_hook_deepseek(),
             HookHarness::Pi => run_hook_pi(),
+            HookHarness::Qwen => run_hook_qwen(),
         },
 
         // `guard` either execs the given command (never returns on unix
@@ -1523,6 +1536,89 @@ fn run_hook_deepseek() {
             eprintln!(
                 "portzilla hook deepseek: internal error while evaluating the command, failing \
                  open (allow)"
+            );
+        }
+    }
+}
+
+/// Runs the Qwen Code hook. Same fail-open boundary and store handling as
+/// [`run_hook_claude_code`]; the adapter only normalizes Qwen's tool names
+/// before delegating to the shared Claude-dialect logic.
+fn run_hook_qwen() {
+    let fail_closed = fail_closed_mode();
+    let raw_input = match read_hook_stdin(HOOK_STDIN_LIMIT) {
+        Ok(input) => input,
+        Err(cause) => {
+            if fail_closed {
+                println!(
+                    "{}",
+                    claude_code::fail_closed_response(&fail_closed_reason(&cause))
+                );
+                return;
+            }
+            eprintln!("portzilla hook qwen: {cause}, failing open (allow)");
+            return;
+        }
+    };
+
+    let leases = match Store::open(None).and_then(|store| store.list()) {
+        Ok(leases) => leases,
+        Err(err) => {
+            if fail_closed {
+                println!(
+                    "{}",
+                    claude_code::fail_closed_response(&fail_closed_reason(&format!("{err:#}")))
+                );
+                return;
+            }
+            eprintln!(
+                "portzilla hook qwen: failed to read the lease store, failing open (allow): {err:#}"
+            );
+            Vec::new()
+        }
+    };
+
+    let intents = match IntentStore::open(None) {
+        Ok(store) => Some(store),
+        Err(err) => {
+            eprintln!("portzilla hook qwen: failed to open the file-intent store: {err:#}");
+            None
+        }
+    };
+
+    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        qwen::handle_with_policy(
+            &raw_input,
+            &leases,
+            &SystemPidChecker,
+            intents.as_ref(),
+            fail_closed,
+        )
+    }));
+
+    match result {
+        Ok(outcome) => {
+            persist_hook_evidence(outcome.audit, audit::AuditHarness::Qwen);
+            if let Some(json) = outcome.stdout_json {
+                println!("{json}");
+            }
+            if let Some(note) = outcome.stderr_note {
+                eprintln!("{note}");
+            }
+        }
+        Err(_) => {
+            if fail_closed {
+                println!(
+                    "{}",
+                    claude_code::fail_closed_response(&fail_closed_reason(
+                        "internal error while evaluating the command",
+                    ))
+                );
+                return;
+            }
+            eprintln!(
+                "portzilla hook qwen: internal error while evaluating the command, failing open \
+                 (allow)"
             );
         }
     }
@@ -2483,6 +2579,24 @@ fn print_init_kimi() {
     eprintln!("your own. Foreign-lease protection works even without that.");
     eprintln!();
     eprintln!("Note: Kimi's hooks system is documented as Beta; re-verify when updating.");
+}
+
+fn print_init_qwen() {
+    eprintln!("Add the following to your Qwen Code settings (.qwen/settings.json for a");
+    eprintln!("project, or ~/.qwen/settings.json for your user) to register portzilla's");
+    eprintln!("kill-guard on the shell tool and its file-intent guard on the file tools:");
+    eprintln!();
+    println!("{}", qwen::SETTINGS_SNIPPET);
+    eprintln!();
+    eprintln!("If you already have a \"hooks\" key, merge the entries above into it instead of");
+    eprintln!("overwriting the file.");
+    eprintln!();
+    eprintln!("portzilla must be on PATH as `portzilla` for the hook command above to run.");
+    eprintln!("Verify with: portzilla --version");
+    eprintln!();
+    eprintln!("Note: Qwen's docs do not currently expose the session id to the shell commands");
+    eprintln!("the agent runs (only to the hook payload), so own-lease recognition is not");
+    eprintln!("available yet; foreign-lease protection works fully.");
 }
 
 fn print_init_windsurf() {

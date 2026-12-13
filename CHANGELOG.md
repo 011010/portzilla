@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Added kill-guard adapters for Pi (`portzilla hook pi`, `portzilla init pi`) and DeepSeek Harness (`portzilla hook deepseek`, `portzilla init deepseek`, through the official Claude Code compatibility bridge).
+- Added a kill-guard adapter for Qwen Code (`portzilla hook qwen`, `portzilla init qwen`), reusing the Claude-dialect response with Qwen's `run_shell_command` tool name.
 - Updated the Kimi adapter for Kimi Code CLI: the shell tool is now `Bash`, the config lives at `~/.kimi-code/config.toml`, and own-lease recognition is possible via `KIMI_CODE_SESSION_ID`.
 - Updated the OpenCode setup for the documented `plugins/` directory and the `ctx.location.directory` plugin context.
 - Documented that Codex's unified `exec_command` calls match the `Bash` hook, so they are covered.
