@@ -2423,6 +2423,72 @@ fn init_junie_prints_the_config_snippet() {
         .stderr(predicate::str::contains(".junie/config.json"));
 }
 
+// ---- factory / augment ----
+
+#[test]
+fn hook_factory_denies_kill_of_a_foreign_session_live_lease() {
+    let _ports = lock_test_ports();
+    let dir = tempfile::tempdir().unwrap();
+    let own_pid = std::process::id();
+    claim_live_lease(dir.path(), own_pid, Some("other-session"));
+    let payload = serde_json::json!({
+        "session_id": "my-session",
+        "hook_event_name": "PreToolUse",
+        "tool_name": "Execute",
+        "tool_input": { "command": format!("kill {own_pid}") }
+    })
+    .to_string();
+
+    cmd(dir.path())
+        .args(["hook", "factory"])
+        .write_stdin(payload)
+        .assert()
+        .success()
+        .stdout(predicate::str::contains(r#""permissionDecision":"deny""#));
+}
+
+#[test]
+fn hook_augment_denies_kill_of_a_foreign_session_live_lease() {
+    let _ports = lock_test_ports();
+    let dir = tempfile::tempdir().unwrap();
+    let own_pid = std::process::id();
+    claim_live_lease(dir.path(), own_pid, Some("other-session"));
+    let payload = serde_json::json!({
+        "hook_event_name": "PreToolUse",
+        "conversation_id": "my-session",
+        "tool_name": "bash",
+        "tool_input": { "command": format!("kill {own_pid}") }
+    })
+    .to_string();
+
+    cmd(dir.path())
+        .args(["hook", "augment"])
+        .write_stdin(payload)
+        .assert()
+        .success()
+        .stdout(predicate::str::contains(r#""permissionDecision":"deny""#));
+}
+
+#[test]
+fn init_factory_and_augment_print_their_snippets() {
+    let dir = tempfile::tempdir().unwrap();
+    cmd(dir.path())
+        .args(["init", "factory"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("portzilla hook factory"))
+        .stdout(predicate::str::contains(r#""matcher": "Execute""#))
+        .stderr(predicate::str::contains(".factory/hooks.json"));
+
+    cmd(dir.path())
+        .args(["init", "augment"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("portzilla hook augment"))
+        .stdout(predicate::str::contains(r#""matcher": "bash""#))
+        .stderr(predicate::str::contains(".augment/settings.json"));
+}
+
 // ---- guard ----
 //
 // These tests spawn the real binary with `guard -- <fake script>` instead of

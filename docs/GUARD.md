@@ -138,6 +138,22 @@ $ portzilla init junie
 
 prints the `~/.junie/config.json` fragment registering `portzilla hook junie` on `PreToolUse` for `Bash|powershell`. A deny is rendered as Junie's decision JSON (`decision: "deny"` + `reason`, which the model receives), and a warn rides `additionalContext`, which Junie adds to the model context. The adapter always exits 0. Project-local hooks are ignored by default; pass them with `--config-location` if you want them. Own-lease recognition is not available: the shell environment is not documented to carry the session id.
 
+### Factory Droid
+
+```console
+$ portzilla init factory
+```
+
+prints the `hooks.json` fragment (`.factory/` project, `~/.factory/` user) registering `portzilla hook factory` on the `Execute` shell tool. The payload and response are Claude Code-shaped; the adapter only normalizes Droid's tool names. Own-lease recognition is not available.
+
+### Augment Code
+
+```console
+$ portzilla init augment
+```
+
+prints the `settings.json` fragment (`~/.augment/` or `.augment/` in the workspace) registering `portzilla hook augment` on `bash`. Augment's payload carries `conversation_id` instead of `session_id`; the adapter renames it and normalizes the lowercase tool names before sharing the Claude-dialect logic. Own-lease recognition is not claimed: the conversation id is documented for the hook environment, not for the agent's shell commands.
+
 ### Kimi Code CLI
 
 ```console
