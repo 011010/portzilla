@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.7.0
 
 - Added kill-guard adapters for Pi (`portzilla hook pi`, `portzilla init pi`) and DeepSeek Harness (`portzilla hook deepseek`, `portzilla init deepseek`, through the official Claude Code compatibility bridge).
 - Added a kill-guard adapter for Qwen Code (`portzilla hook qwen`, `portzilla init qwen`), reusing the Claude-dialect response with Qwen's `run_shell_command` tool name.

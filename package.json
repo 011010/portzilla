@@ -1,6 +1,6 @@
 {
   "name": "portzilla",
-  "version": "0.6.1",
+  "version": "0.7.0",
   "description": "Port and process lease coordinator for parallel AI coding-agent sessions",
   "license": "MIT",
   "homepage": "https://011010.github.io/portzilla/",
